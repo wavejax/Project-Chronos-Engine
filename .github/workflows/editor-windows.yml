@@ -9,6 +9,7 @@ on:
       - 'editor/crates/**'
       - '!editor/crates/m2-bulk/**'
       - 'editor/Cargo.*'
+      - 'editor/.cargo/**'
       - 'editor/package*.json'
       - '.github/workflows/editor-windows.yml'
   workflow_dispatch:

@@ -21,8 +21,9 @@ Never select just one audio/data `.bin` from a multi-track CD.
 ## Build locally
 
 Install Rust with the MSVC toolchain, Node.js, Visual Studio C++ Build Tools,
-and CMake. Use the **Desktop development with C++** workload. No private
-repository is needed.
+CMake and Ninja. The **Desktop development with C++** workload contains the last
+two; use its developer prompt so that they are found. No private repository is
+needed.
 
 ```powershell
 $env:CARGO_NET_GIT_FETCH_WITH_CLI = 'true'
