@@ -51,8 +51,10 @@ for the older hack no longer work. To go back, enter recovery mode again and cho
 folder beside it.
 
 These startup files are an alpha version, copied from the author's own Japanese PC
-Engine Mini. At their release they had not been installed on a second console, and
-other models have not been tried. Recovery mode is built into the console's chip and
+Engine Mini. Their USB scripts are the same as those in
+[console-mod](../console-mod/README.md), which this library is made for. At their
+release they had not been installed on a second console, and other models have not
+been tried. Recovery mode is built into the console's chip and
 does not depend on them, so the backup can be put back. See
 [console partitions](../editor/docs/console-partitions.md).
 
