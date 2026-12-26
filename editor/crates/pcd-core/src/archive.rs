@@ -126,21 +126,19 @@ struct Header {
     bios2: Option<Vec<u8>>,
 }
 
-fn read_header(mut reader: impl Read) -> Result<Header> {
+/// Pass every section to `visit` until it returns false or the list ends.
+/// Returns how much of the archive was read.
+fn read_sections(mut reader: impl Read, mut visit: impl FnMut(&[u8; 4], Vec<u8>) -> Result<bool>) -> Result<u64> {
     let mut magic = [0; 8];
     reader.read_exact(&mut magic).context("The archive is empty")?;
     ensure!(&magic == MAGIC, "Not a PC Engine CD archive");
-    let mut header = Header {
-        key: 0, info: Vec::new(), offsets: Vec::new(), data_sectors: 0, sectors_per_chunk: 0,
-        data_chunks: 0, audio_samples: 0, encoder_delay: 0, bios: None, bios2: None,
-    };
     let mut position = 8u64;
     loop {
         let (mut tag, mut length) = ([0; 4], [0; 4]);
         reader.read_exact(&mut tag).context("Truncated archive header")?;
         position += 4;
         if tag == END_OF_SECTIONS {
-            break;
+            return Ok(position);
         }
         // Tags are text, padded with spaces if short; chunk data practically never is.
         ensure!(tag.iter().all(|byte| matches!(byte, b' '..=b'~')), "The archive's section list is not closed");
@@ -151,18 +149,31 @@ fn read_header(mut reader: impl Read) -> Result<Header> {
         reader.by_ref().take(u64::from(length)).read_to_end(&mut bytes)?;
         ensure!(bytes.len() == length as usize, "Truncated archive header");
         position += 4 + u64::from(length);
-        if &tag == b"info" {
+        if !visit(&tag, bytes)? {
+            return Ok(position);
+        }
+    }
+}
+
+fn read_header(reader: impl Read) -> Result<Header> {
+    let mut header = Header {
+        key: 0, info: Vec::new(), offsets: Vec::new(), data_sectors: 0, sectors_per_chunk: 0,
+        data_chunks: 0, audio_samples: 0, encoder_delay: 0, bios: None, bios2: None,
+    };
+    let position = read_sections(reader, |tag, mut bytes| {
+        if tag == b"info" {
             let (info, key) = read_info(&bytes)?;
             header.info.push(info);
             header.key = key;
-            continue;
+            return Ok(true);
         }
-        if &tag == b"arch" {
+        if tag == b"arch" {
             ensure!(bytes.starts_with(b"tg16cd"), "This archive is for a different console");
-            continue;
+            return Ok(true);
         }
+        let length = bytes.len() as u32;
         cipher::apply(&mut bytes, header.key, length);
-        match &tag {
+        match tag {
             b"offs" => {
                 let values = words(&bytes);
                 ensure!(values.len() >= 5, "Invalid chunk table");
@@ -185,7 +196,8 @@ fn read_header(mut reader: impl Read) -> Result<Header> {
             b"bio2" => header.bios2 = Some(bytes),
             _ => {} // Optional per-game patches found in some retail archives.
         }
-    }
+        Ok(true)
+    })?;
     ensure!(!header.info.is_empty(), "The archive has no track table");
     let first = *header.offsets.first().context("The archive has no chunk table")?;
     ensure!(u64::from(first) >= position, "The archive's chunks overlap its header");
@@ -201,13 +213,27 @@ pub struct Bios {
     pub bios2: Option<Vec<u8>>,
 }
 
-/// Reads only the header, so the source does not have to be seekable.
+/// Reads only as far as both images, so the source does not have to be seekable,
+/// and nothing else in the archive has to be understood. The track table is still
+/// checked, as it proves that the key is right.
 pub fn read_bios(reader: impl Read) -> Result<Bios> {
-    let header = read_header(BufReader::new(reader))?;
-    for bios in [&header.bios, &header.bios2].into_iter().flatten() {
-        ensure!(bios.len() == BIOS_SIZE, "The archive contains an unusual BIOS size");
-    }
-    Ok(Bios { bios: header.bios, bios2: header.bios2 })
+    let (mut found, mut key) = (Bios::default(), 0);
+    read_sections(BufReader::new(reader), |tag, mut bytes| {
+        let image = match tag {
+            b"info" => {
+                key = read_info(&bytes)?.1;
+                return Ok(true);
+            }
+            b"bios" => &mut found.bios,
+            b"bio2" => &mut found.bios2,
+            _ => return Ok(true),
+        };
+        ensure!(bytes.len() == BIOS_SIZE, "The archive contains an unusual BIOS size");
+        cipher::apply(&mut bytes, key, BIOS_SIZE as u32);
+        *image = Some(bytes);
+        Ok(found.bios.is_none() || found.bios2.is_none())
+    })?;
+    Ok(found)
 }
 
 pub struct PcdArchive {
@@ -336,5 +362,12 @@ mod tests {
         let chunk_data = [0xf0u8, 0x11, 0x82, 0x93, 4, 0, 0, 0, 1, 2, 3, 4];
         let open = [&closed[..closed.len() - END_OF_SECTIONS.len()], &chunk_data].concat();
         assert!(read_header(&open[..]).is_err());
+
+        // The System Cards can be read whatever else an archive contains.
+        let cards = [section(b"offs", vec![1; 6], &[]), section(b"bio2", vec![0x34; BIOS_SIZE], &[]), section(b"bios", vec![0x12; BIOS_SIZE], &[])];
+        let unusual = [open[..open.len() - chunk_data.len()].to_vec(), cards.concat(), chunk_data.to_vec()].concat();
+        assert!(read_header(&unusual[..]).is_err());
+        let found = read_bios(&unusual[..]).unwrap();
+        assert_eq!((found.bios.unwrap(), found.bios2.unwrap()), (vec![0x12; BIOS_SIZE], vec![0x34; BIOS_SIZE]));
     }
 }
