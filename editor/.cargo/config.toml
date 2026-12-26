@@ -1,0 +1,5 @@
+# The bundled Opus sources predate CMake 4. For Visual Studio, the cmake crate
+# leaves out the optimisation flags, which makes converting music far slower.
+[env]
+CMAKE_POLICY_VERSION_MINIMUM = "3.5"
+CFLAGS_x86_64_pc_windows_msvc = "/O2"

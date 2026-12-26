@@ -4,11 +4,13 @@
 //! Games are identified by content, so renaming or moving a file neither stores
 //! it twice nor separates it from its saves.
 use crate::{
+    drive,
     names::unaccented,
+    plural,
     scan::{self, Format},
     Event, Progress,
 };
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, ensure, Context, Result};
 use m2_import::BiosConfig;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -56,6 +58,13 @@ pub(crate) struct Wanted {
     pub region: String,
 }
 
+/// Why a game could not be made available.
+pub(crate) struct Failure {
+    pub error: anyhow::Error,
+    /// Its file could not be read, so there is no telling which game it is.
+    pub unread: bool,
+}
+
 pub(crate) struct Pool {
     library: PathBuf,
     directory: PathBuf,
@@ -97,6 +106,48 @@ fn stamp(files: &[PathBuf]) -> Option<String> {
         text += &format!("{}|{}|{}\n", file.display(), info.len(), changed.as_nanos());
     }
     Some(digest(text.as_bytes()))
+}
+
+/// Refuses games before the drive is full, because covers and menus come last
+/// and need room as well.
+struct Room<'a> {
+    free: &'a (dyn Fn() -> Option<u64> + Sync),
+    reserve: u64,
+    /// Expected size of the files being written at the moment.
+    promised: Mutex<u64>,
+}
+
+impl Room<'_> {
+    fn with<T>(&self, size: u64, write: impl FnOnce() -> Result<T>) -> Result<T> {
+        {
+            let mut promised = self.promised.lock().unwrap();
+            if let Some(free) = (self.free)() {
+                ensure!(free >= *promised + size + self.reserve, "There is not enough room left on the drive");
+            }
+            *promised += size;
+        }
+        let result = write();
+        *self.promised.lock().unwrap() -= size;
+        result
+    }
+}
+
+/// Usually a little more than a game will take in the store.
+fn expected_size(path: &Path, format: &Format, audio_bitrate: i32) -> u64 {
+    let size = if format.is_converted() { pcd_core::estimated_size(path, audio_bitrate).ok() } else { fs::metadata(path).ok().map(|info| info.len()) };
+    size.unwrap_or(0)
+}
+
+fn readable(bytes: u64) -> String {
+    if bytes >= 1_000_000_000 { format!("{:.1} GB", bytes as f64 / 1e9) } else { format!("{} MB", bytes.div_ceil(1_000_000)) }
+}
+
+/// A game that is not in the store yet.
+struct New<'a> {
+    game: &'a Wanted,
+    key: &'a str,
+    format: &'a Format,
+    size: u64,
 }
 
 struct Identity {
@@ -197,12 +248,20 @@ impl Pool {
         (size == stored.size).then(|| stored.file.clone())
     }
 
-    pub(crate) fn forget(&mut self, file: &str) -> Result<()> {
-        m2_publish::rom_store::queue_cleanup(&self.library, file)?;
-        m2_publish::rom_store::cleanup(&self.library)?;
-        if !self.directory.join(file).exists() {
-            self.record.roms.retain(|_, stored| stored.file != file);
+    /// Delete games this tool stored that nothing uses any more, such as discs
+    /// whose game left the plan. `used` only saves looking up the usual case.
+    pub(crate) fn tidy(&mut self, used: &HashSet<String>) -> Result<()> {
+        let unused: Vec<String> = self.record.roms.values().map(|stored| stored.file.clone()).filter(|file| !used.contains(file)).collect();
+        if unused.is_empty() {
+            return Ok(());
         }
+        for file in &unused {
+            m2_publish::rom_store::queue_cleanup(&self.library, file)?;
+        }
+        // Keeps whatever a game in the library still refers to.
+        m2_publish::rom_store::cleanup(&self.library)?;
+        let directory = &self.directory;
+        self.record.roms.retain(|_, stored| directory.join(&stored.file).exists());
         self.save()
     }
 
@@ -217,7 +276,7 @@ impl Pool {
     /// Make every file available in the store. Results are the content key and
     /// stored file name, in the order asked for. One bad file does not stop the
     /// others, and finished conversions survive an interrupted run.
-    pub(crate) fn add(&mut self, wanted: &[Wanted], bios: Option<&BiosConfig>, audio_bitrate: i32, progress: Progress<'_>) -> Result<Vec<Result<(String, String)>>> {
+    pub(crate) fn add(&mut self, wanted: &[Wanted], bios: Option<&BiosConfig>, audio_bitrate: i32, progress: Progress<'_>) -> Result<Vec<Result<(String, String), Failure>>> {
         progress(Event::Step("Checking which games are already in the library"));
         let known = std::mem::take(&mut self.record.sources);
         let is_card = |wanted: &Wanted| !matches!(wanted.path.extension().and_then(|e| e.to_str()).map(str::to_lowercase).as_deref(), Some("cue" | "chd" | "pcd"));
@@ -243,15 +302,16 @@ impl Pool {
             }
         }
         let mut seen = HashSet::new();
-        let new: Vec<(usize, &String, &Format)> = identified
+        let new: Vec<New<'_>> = wanted
             .iter()
-            .enumerate()
-            .filter_map(|(index, found)| found.as_ref().ok().map(|found| (index, &found.key, &found.format)))
-            .filter(|(_, key, _)| self.stored(key).is_none() && seen.insert((*key).clone()))
+            .zip(&identified)
+            .filter_map(|(game, found)| found.as_ref().ok().map(|found| (game, found)))
+            .filter(|(_, found)| self.stored(&found.key).is_none() && seen.insert(found.key.as_str()))
+            .map(|(game, found)| New { game, key: &found.key, format: &found.format, size: expected_size(&game.path, &found.format, audio_bitrate) })
             .collect();
 
         let cache = tempfile::tempdir()?;
-        let found = if bios.is_none() && new.iter().any(|(_, _, format)| format.is_converted()) {
+        let found = if bios.is_none() && new.iter().any(|new| new.format.is_converted()) {
             self.find_bios(wanted, cache.path())
         } else {
             None
@@ -266,28 +326,39 @@ impl Pool {
         let directory = self.directory.clone();
         let record = Mutex::new(std::mem::take(&mut self.record));
         let saved = Mutex::new(std::time::Instant::now());
+        let free = || drive::free(&directory);
+        // Covers and menus take well under a megabyte per game.
+        let room = Room { free: &free, reserve: (64 + total as u64) * 1_000_000, promised: Mutex::new(0) };
+        if total > 0 {
+            let size = new.iter().map(|new| new.size).sum::<u64>();
+            let space = match free() {
+                Some(free) if free < size + room.reserve => format!(". Only {} is free, so they may not all fit", readable(free)),
+                Some(free) => format!(", with {} free", readable(free)),
+                None => String::new(),
+            };
+            progress(Event::Step(&format!("Adding {}, up to {}{space}", plural(total, "game"), readable(size))));
+        }
         let failures: Vec<(String, anyhow::Error)> = new
             .par_iter()
-            .filter_map(|(index, key, format)| {
-                let game = &wanted[*index];
+            .filter_map(|new| {
                 let result = (|| -> Result<()> {
-                    let file = store(game, format, &directory, &names, bios, audio_bitrate)?;
+                    let file = room.with(new.size, || store(new.game, new.format, &directory, &names, bios, audio_bitrate))?;
                     let size = fs::metadata(directory.join(&file))?.len();
                     let mut record = record.lock().unwrap();
-                    record.roms.insert((*key).clone(), Stored { file, size });
+                    record.roms.insert(new.key.to_owned(), Stored { file, size });
                     // Saved often so a long run can be resumed, but not after
                     // every small card: each save waits for the USB drive.
                     let mut saved = saved.lock().unwrap();
-                    if format.is_converted() || saved.elapsed().as_secs() >= 2 {
+                    if new.format.is_converted() || saved.elapsed().as_secs() >= 2 {
                         *saved = std::time::Instant::now();
                         m2_publish::save_format::atomic_write(&library.join(RECORD), &serde_json::to_vec_pretty(&*record)?).map_err(anyhow::Error::msg)?;
                     }
                     Ok(())
                 })();
                 let done = done.fetch_add(1, Ordering::Relaxed) + 1;
-                let doing = if format.is_converted() { "Converted" } else { "Added" };
-                progress(Event::Game { done, total, title: &game.title, doing: if result.is_ok() { doing } else { "Could not add" } });
-                result.err().map(|error| ((*key).clone(), error))
+                let doing = if new.format.is_converted() { "Converted" } else { "Added" };
+                progress(Event::Game { done, total, title: &new.game.title, doing: if result.is_ok() { doing } else { "Could not add" } });
+                result.err().map(|error| (new.key.to_owned(), error))
             })
             .collect();
         self.record = record.into_inner().unwrap();
@@ -296,12 +367,12 @@ impl Pool {
         Ok(identified
             .into_iter()
             .map(|found| {
-                let key = found?.key;
-                if let Some(error) = failures.get(&key) {
-                    bail!("{error}");
-                }
-                let file = self.stored(&key).context("The stored file disappeared")?;
-                Ok((key, file))
+                let key = found.map_err(|error| Failure { error, unread: true })?.key;
+                let file = match failures.get(&key) {
+                    Some(error) => Err(anyhow!("{error}")),
+                    None => self.stored(&key).context("The stored file disappeared"),
+                };
+                Ok((key, file.map_err(|error| Failure { error, unread: false })?))
             })
             .collect())
     }
@@ -375,5 +446,27 @@ mod tests {
         assert_eq!(reserve(&names, "Game_J", ".pce", ".pce.m"), "Game_J_2.pce");
         assert_eq!(reserve(&names, "GAME_J", ".pce", ".pce.m"), "GAME_J_3.pce");
         assert_eq!(reserve(&names, "Game_J", ".pcd", ".pcd"), "Game_J.pcd");
+    }
+
+    #[test]
+    fn games_that_do_not_fit_are_refused_before_they_are_written() {
+        let free = Mutex::new(1_000u64);
+        let left = || Some(*free.lock().unwrap());
+        let room = Room { free: &left, reserve: 100, promised: Mutex::new(0) };
+        let write = |size: u64| {
+            room.with(size, || {
+                *free.lock().unwrap() -= size;
+                Ok(())
+            })
+        };
+        assert!(write(600).is_ok());
+        assert!(write(301).is_err());
+        // Two files at the same time have to fit together.
+        assert!(room.with(200, || write(101)).is_err());
+        assert!(room.with(200, || write(100)).is_ok());
+        assert!(write(200).is_ok() && write(1).is_err());
+        let unknown = Room { free: &|| None, reserve: 100, promised: Mutex::new(0) };
+        assert!(unknown.with(u64::MAX / 2, || Ok(())).is_ok());
+        assert_eq!((readable(1), readable(41_200_000_000)), ("1 MB".to_owned(), "41.2 GB".to_owned()));
     }
 }

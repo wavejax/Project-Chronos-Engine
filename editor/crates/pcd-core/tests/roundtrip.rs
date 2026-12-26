@@ -1,5 +1,5 @@
 //! Converts synthetic discs and checks everything the console reads back.
-use pcd_core::{create_pecd, extract_pecd, read_bios, CreateOptions, ExtractOptions, PcdArchive, TrackInfo};
+use pcd_core::{create::DEFAULT_AUDIO_BITRATE, create_pecd, estimated_size, extract_pecd, read_bios, CreateOptions, ExtractOptions, PcdArchive, TrackInfo};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -118,6 +118,8 @@ fn typical_disc_keeps_its_layout_data_and_sound() {
     assert_eq!(stored_data(&archive), data);
     assert_eq!(archive.encoder_delay(), 312);
     assert_eq!(archive.audio_samples(), 1390 * 640 + 312);
+    let (estimate, actual) = (estimated_size(&bench.path("disc.cue"), DEFAULT_AUDIO_BITRATE).unwrap(), fs::metadata(&path).unwrap().len());
+    assert!((actual * 9 / 10..actual * 5 / 2).contains(&estimate), "{estimate} for {actual}");
     let silent: Vec<usize> = (0..archive.audio_chunks()).filter(|&n| is_silent(&archive.audio_chunk(n).unwrap())).collect();
     // Seconds holding only data are silent, apart from the one that still
     // carries the delayed end of the first track.

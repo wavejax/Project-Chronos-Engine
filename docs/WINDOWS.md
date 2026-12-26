@@ -26,14 +26,13 @@ repository is needed.
 
 ```powershell
 $env:CARGO_NET_GIT_FETCH_WITH_CLI = 'true'
-$env:CMAKE_POLICY_VERSION_MINIMUM = '3.5'
 cd editor
 npm ci
 cargo test --workspace --locked
 npm run build -- --ci --bundles nsis -- --locked
 ```
 
-The CMake setting enables the older bundled Opus build scripts on CMake 4.
+`editor/.cargo/config.toml` holds the settings that the bundled Opus sources need.
 The platform-specific `src-tauri/tauri.windows.conf.json` selects NSIS; the Mac
 configuration continues to produce an application bundle.
 

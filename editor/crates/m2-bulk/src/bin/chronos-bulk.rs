@@ -8,6 +8,7 @@ use m2_bulk::{
     facts::Facts,
     menu,
     plan::{self, Lineup, Row, Settings},
+    plural,
     scan, setup, Event,
 };
 use std::{
@@ -89,10 +90,11 @@ impl Screen {
         match event {
             Event::Step(text) => {
                 self.finish(&mut width);
-                println!("{text}...");
+                println!("{}...", text.trim_end_matches(['…', '.']));
             }
             Event::Game { done, total, title, doing } => {
-                let text: String = format!("  [{done}/{total}] {doing} {title}").chars().take(76).collect();
+                let text = format!("  [{done}/{total}] {doing} {title}");
+                let text: String = text.trim_end().chars().take(76).collect();
                 if self.live {
                     print!("\r{text:<0$}", *width);
                     *width = text.chars().count();
@@ -140,14 +142,14 @@ fn list(title: &str, lines: &[String], most: usize) {
 
 fn describe_plan(rows: &[Row], skipped: &[(PathBuf, String)]) -> Result<()> {
     let count = |test: &dyn Fn(&&Row) -> bool| rows.iter().filter(test).count();
-    println!("\nFound {} games; {} will be added.", rows.len(), count(&|row| row.include));
+    println!("\nFound {}; {} will be added.", plural(rows.len(), "game"), count(&|row| row.include));
     let versions = count(&|row| !row.include && row.notes.contains("instead"));
     if versions > 0 {
-        println!("{versions} other versions of the same games are left out.");
+        println!("{} of the same games left out.", plural(versions, "other version"));
     }
     let translated = count(&|row| row.include && row.notes.contains("fan translation"));
     if translated > 0 {
-        println!("{translated} of the games are fan translations.");
+        println!("Includes {}.", plural(translated, "fan translation"));
     }
     println!("{} have cover art; the others get a title card.", count(&|row| row.include && !row.cover.is_empty()));
     let broken: Vec<String> = rows.iter().filter(|row| !row.include && row.notes.contains("on the console")).map(|row| format!("{} ({})", row.title, row.notes)).collect();
@@ -235,13 +237,19 @@ fn describe_result(report: &Report, usb: &Path) {
     for lineup in Lineup::BOTH {
         let folders: Vec<_> = report.folders.iter().filter(|(menu, _, _)| *menu == lineup).collect();
         if !folders.is_empty() {
-            println!("{}: {} games in {} places", lineup.label(), folders.iter().map(|(_, _, games)| games).sum::<usize>(), folders.len());
+            let games = folders.iter().map(|(_, _, games)| games).sum();
+            println!("{}: {} in {}", lineup.label(), plural(games, "game"), plural(folders.len(), "place"));
         }
     }
     let problems: Vec<String> = report.problems.iter().map(|(game, reason)| format!("{game}: {reason}")).collect();
     list("These need your attention:", &problems, 40);
     list("Without cover art (a title card is shown):", &report.without_art, 20);
-    list("In the library but no longer in your plan (kept; use --remove-missing to take them out):", &report.leftover, 20);
+    let leftover = if report.removal_skipped {
+        "Not found in your plan, but kept because some games in it could not be read (see above). Fix those or set them to \"no\", then build again:"
+    } else {
+        "In the library but no longer in your plan (kept; use --remove-missing to take them out):"
+    };
+    list(leftover, &report.leftover, 20);
     println!("\nThe library is in {}. The `game` and `library` folders must be at the top of the USB drive.", usb.display());
     if let Some(note) = drive::note(usb) {
         println!("{note}");

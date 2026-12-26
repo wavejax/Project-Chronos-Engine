@@ -4,7 +4,7 @@ use crate::{
     cipher,
     disc::{Disc, CD_RATE},
     resample::{Resampler, AFTER, BEFORE},
-    ARCH, BIOS_SIZE, END_OF_SECTIONS, MAGIC, OPUS_RATE, PACKETS_PER_CHUNK, PACKET_SAMPLES, SECTORS_PER_DATA_CHUNK, SECTORS_PER_SECOND,
+    ARCH, BIOS_SIZE, DATA_SECTOR, END_OF_SECTIONS, MAGIC, OPUS_RATE, PACKETS_PER_CHUNK, PACKET_SAMPLES, SECTORS_PER_DATA_CHUNK, SECTORS_PER_SECOND,
     SILENT_PACKET,
 };
 use anyhow::{ensure, Context, Result};
@@ -37,6 +37,15 @@ pub struct CreateOptions<'a> {
     pub arch_key: u32,
     pub lz_level: LzLevel,
     pub progress: Option<&'a dyn Fn(&str)>,
+}
+
+/// About how large the archive of a disc will be, from its track list alone. Data
+/// is counted uncompressed, so archives normally turn out smaller.
+pub fn estimated_size(path: &Path, audio_bitrate: i32) -> Result<u64> {
+    let disc = Disc::open(path)?;
+    let music: u64 = disc.info.tracks.iter().filter(|track| track.is_audio).map(|track| u64::from(track.length)).sum();
+    let data = u64::from(disc.data_sectors()) * DATA_SECTOR as u64;
+    Ok(2 * BIOS_SIZE as u64 + data + music * audio_bitrate as u64 / 8 / u64::from(SECTORS_PER_SECOND))
 }
 
 fn read_card(path: &Path, label: &str) -> Result<Vec<u8>> {

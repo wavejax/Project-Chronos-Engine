@@ -294,3 +294,51 @@ fn folders_made_elsewhere_are_kept_after_the_planned_ones() {
         assert!(check::library(&bench.library()).unwrap().is_empty());
     }
 }
+
+#[test]
+fn games_are_not_removed_because_their_files_cannot_be_read() {
+    let bench = collection();
+    let mut rows = bench.draft(&best());
+    bench.apply(&rows);
+    let menu = bench.menu("jp");
+    let removing = m2_bulk::apply::Options { remove_missing: true, ..bench.options() };
+
+    // The drive with the games is not connected.
+    let away = bench.dir.path().join("unplugged");
+    fs::rename(bench.games(), &away).unwrap();
+    let error = m2_bulk::apply::apply(&rows, &removing, &|_: m2_bulk::Event<'_>| {}).unwrap_err().to_string();
+    assert!(error.contains("nothing was changed"), "{error}");
+    assert_eq!(bench.menu("jp"), menu);
+    fs::rename(&away, bench.games()).unwrap();
+
+    // One file is gone, and another game was switched off.
+    let set_off = |rows: &mut Vec<plan::Row>, title: &str| rows.iter_mut().find(|row| row.title == title).unwrap().include = false;
+    set_off(&mut rows, "R-Type");
+    fs::remove_file(bench.games().join("RPGs/Dungeon Explorer (USA).pce")).unwrap();
+    let report = bench.apply_with(&rows, &removing);
+    assert_eq!((report.removed, report.removal_skipped, report.leftover.len()), (0, true, 2));
+    assert!(bench.find("Dungeon Explorer").exists() && bench.find("R-Type").exists());
+
+    set_off(&mut rows, "Dungeon Explorer");
+    let report = bench.apply_with(&rows, &removing);
+    assert_eq!((report.removed, report.removal_skipped), (2, false));
+    assert!(check::library(&bench.library()).unwrap().is_empty());
+}
+
+#[test]
+fn stored_games_that_nothing_uses_are_deleted() {
+    let bench = collection();
+    let mut rows = bench.draft(&best());
+    bench.apply(&rows);
+    // As if a run had stopped before placing a game that then left the plan.
+    let entry = bench.find("R-Type");
+    let file = json(entry.join("game.json"))["rom"]["rom"].as_str().unwrap().to_owned();
+    let stored = bench.library().join("published/roms").join(file);
+    fs::remove_dir_all(&entry).unwrap();
+    rows.iter_mut().find(|row| row.title == "R-Type").unwrap().include = false;
+    assert!(stored.exists());
+    let report = bench.apply(&rows);
+    assert_eq!((report.added, report.unchanged), (0, 5));
+    assert!(!stored.exists() && bench.library().join("published/roms/CONSOLE.pcd").exists());
+    assert!(check::library(&bench.library()).unwrap().is_empty());
+}

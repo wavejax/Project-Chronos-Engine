@@ -66,7 +66,6 @@ sudo pacman -Syu --needed base-devel git rust nodejs npm cmake python \
   gtk3 webkit2gtk-4.1 openssl librsvg xdotool hicolor-icon-theme ttf-dejavu \
   desktop-file-utils
 cd editor
-export CMAKE_POLICY_VERSION_MINIMUM=3.5
 export OPUS_NO_PKG=1 OPUS_STATIC=1
 npm ci
 cargo test --workspace --locked

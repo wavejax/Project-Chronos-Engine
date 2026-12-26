@@ -13,7 +13,7 @@ use crate::{
     scan::PICTURES,
     Event, Progress,
 };
-use anyhow::{ensure, Context, Result};
+use anyhow::{bail, ensure, Context, Result};
 use m2_import::BiosConfig;
 use m2_publish::{identity, runtime_assets::prepare_entry_assets, save_format::atomic_write};
 use rayon::prelude::*;
@@ -80,6 +80,8 @@ pub struct Report {
     pub without_art: Vec<String>,
     /// Entries from earlier runs that the plan no longer contains.
     pub leftover: Vec<String>,
+    /// Nothing was taken out, because an unreadable file could be any of them.
+    pub removal_skipped: bool,
 }
 
 /// A game directory already in the library.
@@ -281,11 +283,19 @@ pub fn apply(rows: &[Row], options: &Options, progress: Progress<'_>) -> Result<
         .collect();
     let mut pool = Pool::open(&library)?;
     let mut roms: HashMap<usize, (String, String)> = HashMap::new();
+    let mut unread = false;
     for (&index, stored) in included.iter().zip(pool.add(&wanted, options.bios.as_ref(), options.audio_bitrate, progress)?) {
         match stored {
             Ok(stored) => drop(roms.insert(index, stored)),
-            Err(error) => report.problems.push((rows[index].file.clone(), format!("{error:#}"))),
+            Err(failure) => {
+                unread |= failure.unread;
+                report.problems.push((rows[index].file.clone(), format!("{:#}", failure.error)));
+            }
         }
+    }
+    if roms.is_empty() {
+        let (file, reason) = &report.problems[0];
+        bail!("None of the games in the plan could be used, so nothing was changed. The first one is {file}: {reason}");
     }
     let usable: Vec<Row> = rows
         .iter()
@@ -296,7 +306,9 @@ pub fn apply(rows: &[Row], options: &Options, progress: Progress<'_>) -> Result<
 
     progress(Event::Step("Arranging the menus"));
     let (mut targets, leftover) = lay_out(&library, &usable, &menus, &roms)?;
-    let removing = options.remove_missing;
+    // With an unplugged games drive, every game would seem to have left the plan.
+    let removing = options.remove_missing && !unread;
+    report.removal_skipped = options.remove_missing && unread && !leftover.is_empty();
     if !removing {
         keep_leftovers(&mut targets, &leftover);
     }
@@ -329,7 +341,7 @@ pub fn apply(rows: &[Row], options: &Options, progress: Progress<'_>) -> Result<
         if let Some(problem) = written.problem {
             report.problems.push((target.row.title.clone(), problem));
         }
-        if written.placeholder {
+        if written.placeholder && !report.without_art.contains(&target.row.title) {
             report.without_art.push(target.row.title.clone());
         }
         finished.insert(target.path.clone(), written.game);
@@ -349,10 +361,13 @@ pub fn apply(rows: &[Row], options: &Options, progress: Progress<'_>) -> Result<
     }
     if removing {
         for entry in &leftover {
-            remove(&library, entry, &mut pool)?;
+            remove(&library, entry)?;
             report.removed += 1;
         }
         report.leftover.clear();
+    }
+    if !unread {
+        pool.tidy(&files_in_use(&targets))?;
     }
     remove_empty_folders(&library, &targets)?;
     m2_publish::source_library::metadata_changed(&library).context("Update the console's fonts")?;
@@ -807,21 +822,36 @@ fn write_list(directory: &Path, cards: Vec<Card<'_>>) -> Result<()> {
 }
 
 /// Take a game out of the library. Save data is set aside, never deleted.
-fn remove(library: &Path, entry: &Entry, pool: &mut Pool) -> Result<()> {
+fn remove(library: &Path, entry: &Entry) -> Result<()> {
     if entry.has_saves() {
         let id: String = entry.game["game_id"].as_str().unwrap_or("").chars().take(8).collect();
         let name: String = entry.title().chars().filter(|c| c.is_ascii_alphanumeric() || *c == ' ').take(40).collect();
         let kept = library.join(REMOVED);
         fs::create_dir_all(&kept)?;
         let place = (1..).map(|number| kept.join(format!("{} {id} {number}", name.trim()))).find(|path| !path.exists()).unwrap();
-        fs::rename(&entry.path, &place).with_context(|| format!("Set aside {}", entry.path.display()))?;
+        fs::rename(&entry.path, &place).with_context(|| format!("Set aside {}", entry.path.display()))
     } else {
-        fs::remove_dir_all(&entry.path).with_context(|| format!("Remove {}", entry.path.display()))?;
+        fs::remove_dir_all(&entry.path).with_context(|| format!("Remove {}", entry.path.display()))
     }
-    match entry.game["rom"]["rom"].as_str() {
-        Some(file) => pool.forget(file),
-        None => Ok(()),
+}
+
+/// Stored files the finished menus refer to.
+fn files_in_use(targets: &[TargetMenu<'_>]) -> HashSet<String> {
+    let mut files = HashSet::new();
+    let mut entries: Vec<&Entry> = Vec::new();
+    for menu in targets {
+        files.extend(menu.folders.iter().flat_map(|folder| &folder.games).chain(&menu.loose).map(|game| game.rom_file.clone()));
+        entries.extend(menu.folders.iter().flat_map(|folder| &folder.others));
+        for item in &menu.others {
+            match item {
+                Item::Game(entry) => entries.push(entry),
+                Item::Folder(shelf) => entries.extend(&shelf.entries),
+            }
+        }
     }
+    let named = entries.iter().filter_map(|entry| entry.game["rom"]["rom"].as_str());
+    files.extend(named.filter_map(|file| m2_publish::rom_store::console_name(file).ok()));
+    files
 }
 
 fn holds_files(directory: &Path) -> bool {

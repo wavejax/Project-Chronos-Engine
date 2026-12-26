@@ -430,6 +430,8 @@ fn parse(text: &str) -> Result<Vec<Row>> {
         });
     }
     ensure!(!rows.is_empty(), "it lists no games");
+    let day_first = dates::day_first(rows.iter().map(|row| row.released.as_str()));
+    rows.iter_mut().for_each(|row| row.released = dates::restore(&row.released, day_first));
     Ok(rows)
 }
 
@@ -461,6 +463,8 @@ pub(crate) mod tests {
         let wide: Vec<u8> = [0xff, 0xfe].into_iter().chain(tabs.encode_utf16().flat_map(u16::to_le_bytes)).collect();
         assert_eq!(parse(&decode(&wide)).unwrap()[0].title, "R-Type");
         assert_eq!(parse("Include;Folder;Title;Type;File\nno;;Caf\u{e9};HuCard;a.pce\n").unwrap()[0].title, "Café");
+        let dates = parse("Include,Folder,Title,Type,Released,File\nyes,,A,HuCard,Apr-90,a.pce\nyes,,B,HuCard,7/14/1989,b.pce\n").unwrap();
+        assert_eq!((dates[0].released.as_str(), dates[1].released.as_str()), ("1990-04", "1989-07-14"));
         assert!(text.starts_with("Include,Menu,Folder"));
     }
 

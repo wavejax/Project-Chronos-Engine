@@ -36,6 +36,26 @@ fn describe(_: &Path) -> Option<(String, bool)> {
     None
 }
 
+/// Room left on the drive, in bytes. Only known on Windows.
+#[cfg(windows)]
+pub fn free(path: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetDiskFreeSpaceExW(directory: *const u16, available: *mut u64, total: *mut u64, free: *mut u64) -> i32;
+    }
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let (mut available, none) = (0, std::ptr::null_mut());
+    // SAFETY: the path ends with a zero, and the result outlives the call.
+    let known = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut available, none, none) } != 0;
+    known.then_some(available)
+}
+
+#[cfg(not(windows))]
+pub fn free(_: &Path) -> Option<u64> {
+    None
+}
+
 fn drive_of(path: &Path) -> Option<(String, bool)> {
     let existing = path.ancestors().find(|ancestor| ancestor.exists())?;
     describe(&existing.canonicalize().ok()?)
@@ -86,5 +106,7 @@ mod tests {
         // Must not fail on real paths, whatever drive the tests run from.
         let _ = problem(&std::env::temp_dir().join("not-there-yet"));
         let _ = note(&std::env::temp_dir());
+        assert_eq!(free(&std::env::temp_dir()).is_some_and(|bytes| bytes > 0), cfg!(windows));
+        assert_eq!(free(Path::new("not there")), None);
     }
 }

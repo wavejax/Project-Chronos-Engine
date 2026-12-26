@@ -11,7 +11,7 @@ mod resample;
 
 pub use chd_image::chd_checksum;
 pub use archive::{read_bios, Bios, DiscInfo, PcdArchive, TrackInfo};
-pub use create::{create_pecd, CreateOptions};
+pub use create::{create_pecd, estimated_size, CreateOptions};
 pub use extract::{extract_pecd, ExtractOptions, ExtractedDisc};
 
 /// CD sectors (also called frames) per second.

@@ -114,7 +114,8 @@ questions. It pauses after writing the plan so you can edit it.
 | Notes | Why a game is switched off, corrections made, known faults |
 | File | Which file the row is about. Leave it as it is |
 
-Save it as CSV, in place, and close the spreadsheet before building. After adding
+Save it as CSV, in place, and close the spreadsheet before building. It may show
+dates in its own way, such as "Apr-90"; the program understands those too. After adding
 games, make the plan again: new games get rows and your changes are kept.
 `--fresh` starts over instead. The last column, Suggested, records what the program
 proposed so that it can tell your choices from its own.
@@ -136,7 +137,8 @@ chronos-bulk check F:
 
 - `--built-in-games` puts the games that came with the console in one folder.
 - `--remove-missing` takes out games that are no longer in the plan. Any save data
-  is moved to `library/removed` first.
+  is moved to `library/removed` first. If a file in the plan cannot be read, for
+  example because its drive is not connected, nothing is taken out that time.
 - `--max-per-folder 25` makes smaller folders.
 - `--audio-kbps 128` makes CD games smaller. The default of 192 matches the
   existing converter.
@@ -148,6 +150,10 @@ moving it to another folder moves its entry, together with its saves. Discs
 already converted are not converted again, and an interrupted run continues where
 it stopped. Covers, banners and other settings changed in the editor are kept, and
 games added in the editor are left alone.
+
+Converting music is slow: allow a night for a few hundred CDs on an ordinary
+laptop. If the drive fills up, the games that fit are added and the others are
+listed at the end.
 
 ## How it is tested
 
