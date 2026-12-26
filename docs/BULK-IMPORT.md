@@ -185,9 +185,10 @@ already converted are not converted again, and an interrupted run continues wher
 it stopped. Covers, banners and other settings changed in the editor are kept, and
 games added in the editor are left alone.
 
-Converting music is slow: allow a night for a few hundred CDs on an ordinary
-laptop. If the drive fills up, the games that fit are added and the others are
-listed at the end.
+Converting a CD with 20 minutes of music takes about half a minute on an older
+laptop, and several are converted at once, so a few hundred CDs need a few hours.
+If the drive fills up, the games that fit are added and the others are listed at
+the end.
 
 ## How it is tested
 
