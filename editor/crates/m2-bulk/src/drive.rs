@@ -84,8 +84,8 @@ fn unreadable((system, removable): &(String, bool)) -> Option<String> {
 fn needs_copying((system, removable): &(String, bool)) -> Option<String> {
     (!*removable && system != "FAT32").then(|| {
         format!(
-            "This place is formatted as {system}, but the console can only read FAT32. When the library \
-             is finished, copy its `game` and `library` folders to the top of a FAT32 USB drive."
+            "This place is formatted as {system}, but the console can only read FAT32. Copy the finished \
+             `game` and `library` folders to the top of a FAT32 USB drive."
         )
     })
 }

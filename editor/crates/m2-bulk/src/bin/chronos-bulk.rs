@@ -8,8 +8,7 @@ use m2_bulk::{
     facts::Facts,
     menu,
     plan::{self, Lineup, Row, Settings},
-    plural,
-    scan, setup, Event,
+    plural, scan, setup, wrap, Event,
 };
 use std::{
     collections::HashSet,
@@ -133,7 +132,7 @@ fn list(title: &str, lines: &[String], most: usize) {
     if lines.is_empty() {
         return;
     }
-    println!("\n{title}");
+    println!("\n{}", wrap(title));
     lines.iter().take(most).for_each(|line| println!("  - {line}"));
     if lines.len() > most {
         println!("  ... and {} more", lines.len() - most);
@@ -151,7 +150,10 @@ fn describe_plan(rows: &[Row], skipped: &[(PathBuf, String)]) -> Result<()> {
     if translated > 0 {
         println!("Includes {}.", plural(translated, "fan translation"));
     }
-    println!("{} have cover art; the others get a title card.", count(&|row| row.include && !row.cover.is_empty()));
+    match count(&|row| row.include && !row.cover.is_empty()) {
+        0 => println!("None of them has cover art yet, so they get a title card."),
+        covers => println!("{covers} have cover art; the others get a title card."),
+    }
     let broken: Vec<String> = rows.iter().filter(|row| !row.include && row.notes.contains("on the console") && !row.notes.contains("instead")).map(|row| format!("{} ({})", row.title, row.notes)).collect();
     list("Left out because they are known not to work (set Include to yes to add them anyway):", &broken, 30);
     let skipped: Vec<String> = skipped.iter().map(|(path, reason)| format!("{}: {reason}", path.display())).collect();
@@ -253,14 +255,13 @@ fn describe_result(report: &Report, usb: &Path) {
         "In the library but no longer in your plan (kept; use --remove-missing to take them out):"
     };
     list(leftover, &report.leftover, 20);
-    println!("\nThe library is in {}. The `game` and `library` folders must be at the top of the USB drive.", usb.display());
-    if let Some(note) = drive::note(usb) {
-        println!("{note}");
-    }
+    println!("\nThe library is in {}", usb.display());
+    let note = drive::note(usb).unwrap_or_else(|| "The `game` and `library` folders must be at the top of the USB drive.".into());
+    println!("{}", wrap(&note));
 }
 
 fn ask(question: &str) -> Result<String> {
-    print!("\n{question}\n> ");
+    print!("\n{}\n> ", wrap(question));
     std::io::stdout().flush()?;
     let mut answer = String::new();
     ensure!(std::io::stdin().lock().read_line(&mut answer)? > 0, "No answer was given");
@@ -284,12 +285,12 @@ fn ask_folder(question: &str) -> Result<PathBuf> {
         if answer.is_dir() {
             return Ok(answer);
         }
-        println!("There is no folder {}. You can also drag the folder into this window.", answer.display());
+        println!("{}", wrap(&format!("There is no folder {}. You can also drag the folder into this window.", answer.display())));
     }
 }
 
 fn guided(games: Option<PathBuf>) -> Result<()> {
-    println!("This puts a folder of PC Engine and TurboGrafx-16 games on a USB drive for the Mini.\nNothing in your games folder is changed, apart from adding the plan file.");
+    println!("{}", wrap("This puts a folder of PC Engine and TurboGrafx-16 games on a USB drive for the Mini.\nNothing in your games folder is changed, apart from adding the plan file."));
     let games = match games {
         Some(games) => games,
         None => ask_folder("Where are your games?")?,
@@ -309,12 +310,12 @@ fn guided(games: Option<PathBuf>) -> Result<()> {
         }
         make_plan(&games, &settings, &file, false)?;
     }
-    println!("\nYour plan is {}\nOpen it in Excel or another spreadsheet to change titles, folders, covers or what to include. Save it as CSV and close it.", file.display());
+    println!("\nYour plan is {}\n{}", file.display(), wrap("Open it in Excel or another spreadsheet to change titles, folders, covers or what to include. Save it as CSV and close it."));
     ask("Press Enter when the plan is ready.")?;
     let usb = loop {
         let usb = ask_folder("Which USB drive should it go on? For example F:")?;
         if let Some(problem) = drive::problem(&usb) {
-            println!("{problem}");
+            println!("{}", wrap(&problem));
             continue;
         }
         match drive::note(&usb) {
@@ -416,7 +417,7 @@ fn main() {
     let interactive = words.first().map_or(true, |word| !commands.contains(word.as_str()) && !word.starts_with('-'));
     let result = run(Arguments { words });
     if let Err(error) = &result {
-        eprintln!("\n{error:#}");
+        eprintln!("\n{}", wrap(&format!("{error:#}")));
     }
     if interactive && std::io::stdin().is_terminal() {
         // Otherwise the window closes before anything can be read.
