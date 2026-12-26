@@ -656,10 +656,10 @@ fn write_game(target: &Target<'_>, options: &Options, genres: &Genres) -> Result
 
 /// A picture for the folder: `folder.png` inside it, or one with its name.
 fn folder_picture(games: &Path, planned: &str) -> Option<PathBuf> {
-    let nested = planned.replace(" - ", "/");
-    [planned, &nested].into_iter().flat_map(|name| [format!("{name}/folder"), format!("{name}/_folder"), name.to_owned()]).find_map(|name| {
-        PICTURES.iter().map(|extension| games.join(format!("{name}.{extension}"))).find(|path| path.is_file())
-    })
+    [planned.to_owned(), planned.replace(" - ", "/")]
+        .into_iter()
+        .flat_map(|name| [format!("{name}/folder"), format!("{name}/_folder"), name])
+        .find_map(|name| PICTURES.iter().map(|extension| games.join(format!("{name}.{extension}"))).find(|path| path.is_file()))
 }
 
 fn write_folder(folder: &TargetFolder<'_>, options: &Options, finished: &HashMap<PathBuf, Value>) -> Result<()> {

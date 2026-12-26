@@ -21,8 +21,8 @@ Never select just one audio/data `.bin` from a multi-track CD.
 ## Build locally
 
 Install Rust with the MSVC toolchain, Node.js, Visual Studio C++ Build Tools,
-and CMake. Use the **Desktop development with C++** workload. The converter
-dependency is private: the Git account used by Cargo must have read access.
+and CMake. Use the **Desktop development with C++** workload. No private
+repository is needed.
 
 ```powershell
 $env:CARGO_NET_GIT_FETCH_WITH_CLI = 'true'
@@ -37,25 +37,20 @@ The CMake setting enables the older bundled Opus build scripts on CMake 4.
 The platform-specific `src-tauri/tauri.windows.conf.json` selects NSIS; the Mac
 configuration continues to produce an application bundle.
 
-## Automated builds without publishing the converter
+## Automated builds
 
-Owners can run **Build Chronos editor** in
-[`pce-pcd-rust`](https://github.com/Zorglub51/pce-pcd-rust/actions/workflows/editor-build.yml).
-Choose the editor commit/tag/branch and optionally include the universal Mac
-application. The private job checks out both repositories and makes Cargo
-resolve the pinned converter commit through the local private checkout.
-No personal access token is copied into this public repository.
+`editor-windows.yml` builds the installer and a portable program on every change to
+the editor application. Download them from the run on the Actions page.
 
-The Windows job runs the converter's audio/container tests, the editor's
-import/publication/save tests, and the frontend tests. It builds the installer,
-installs it into a temporary directory, and checks that the actual application
-opens a responsive main window. Its artifact is `chronos-editor-windows-x64`.
+The job runs the editor application's own tests, builds the installer, installs it
+into a temporary directory, and checks that the actual application opens a
+responsive main window. Its artifact is `chronos-editor-windows-x64`. The library
+crates and the frontend have their own workflows; see [CI](CI.md).
 
 The hosted Windows runner is Windows Server 2022. Its automated checks are not
 a complete Windows 11 user-session test. Before distributing a release, test
 opening a library, importing a CUE/PCD and BIOS, viewing saves, publishing to a
 FAT32 USB stick, and restarting the editor to confirm settings persist.
 
-The workflow produces build artifacts; it does not create a public release or
-change either repository's visibility. The installer currently has no publisher
+The workflow produces build artifacts; it does not create a public release. The installer currently has no publisher
 certificate. No ROM, BIOS or console dump is included in the artifacts.

@@ -25,6 +25,8 @@ The macOS, Linux AppImage and Arch Linux downloads remain in the 2.0.0-alpha.1 r
 | `mod-assets/` | Bundled ARM hook, eight packed script overrides and their readable sources; installed on the USB key when the editor creates or opens a complete library. |
 | [`test-environment/`](./test-environment/README.md) | Run the original ARM32 M2 engine in an isolated Linux VM, with source-library and legacy-pack test fixtures; includes a Parallels launcher for Apple Silicon Macs. |
 | `installer/` | *(future)* Automated installation of the console bootstrap, with preservation of original partitions and startup files. |
+| `editor/crates/m2-bulk/` | `chronos-bulk`: builds or updates a complete USB library from a folder of games. See [importing a whole collection](docs/BULK-IMPORT.md). |
+| `editor/crates/pcd-core/` | Independent reader and writer for the CD archive format, so that everything here builds without private code. |
 
 ## High level flow
 
@@ -106,9 +108,9 @@ In a game's ROM field, choose:
 - **`.cue`**: the editor reads all referenced tracks and converts the disc into
   one `.pcd` in the shared ROM store, then updates and saves the ROM field.
   Keep all BIN/WAV tracks at the paths described by the CUE. Both configured
-  BIOS images are required. Conversion is single-disc and uses the
-  [pce-pcd-rust](https://github.com/Zorglub51/pce-pcd-rust) library, pinned by
-  revision; CD audio is encoded with lossy Opus compression.
+  BIOS images are required. Conversion is single-disc and uses
+  [`pcd-core`](editor/crates/pcd-core/README.md); CD audio is encoded with lossy
+  Opus compression.
 - **`.pcd`**: the archive structure is checked and the file copied byte for byte;
   no separate BIOS setup or re-encoding is needed.
 
@@ -212,8 +214,8 @@ some are empty, and their protection bits move with the game. See
 
 Requires Rust, Node.js and a C/C++ toolchain (Xcode Command Line Tools on macOS).
 The CD converter links libopus and liblz4; CMake is needed when building the
-bundled Opus library. The initial Cargo build fetches the pinned converter
-source and requires read access to the private `pce-pcd-rust` repository.
+bundled Opus library. This fork uses its own converter,
+[`pcd-core`](editor/crates/pcd-core/README.md), so no private repository is needed.
 The dump reader uses [ext4-view](https://docs.rs/ext4-view/0.9.3/ext4_view/)
 in read-only mode.
 
@@ -228,13 +230,9 @@ Windows builds also produce an NSIS `*-setup.exe` installer in
 `editor/target/release/bundle/nsis/`, alongside `editor/target/release/pce-game-editor.exe`.
 See [Windows installation and builds](docs/WINDOWS.md).
 
-The public [GitHub Actions workflow](./.github/workflows/build.yml) tests the
-frontend. Native Windows/macOS builds and Rust tests run in **Build Chronos
-editor** in the private converter repository, preserving its confidentiality.
-That workflow accepts an editor commit/tag/branch and produces downloadable
-artifacts. The previous public release workflow has been removed: public tags
-do not automatically publish installers. An owner can publish selected,
-validated binaries separately after downloading the private build artifacts.
+The [Library tools workflow](./.github/workflows/library-tools.yml) tests the Rust
+crates on Linux and Windows and builds the Windows programs; the frontend has its
+[own checks](./.github/workflows/build.yml). See [CI](docs/CI.md).
 
 Checks for source preparation, legacy publication and mount lifecycle
 (no console required):

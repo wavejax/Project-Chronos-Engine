@@ -57,12 +57,9 @@ See the [upstream WebKit report](https://bugs.webkit.org/show_bug.cgi?id=280210)
 
 ## Build and package
 
-Native builds run in the private converter repository, as for Windows and
-macOS. Its **Build Chronos editor for Arch Linux** workflow checks out a specified
-public editor revision and resolves the converter dependency from its private
-checkout. It builds inside the official `archlinux:base-devel` container.
-
-Building locally requires access to the pinned private converter source:
+The upstream project builds this package in the official
+`archlinux:base-devel` container. This fork does not build it automatically, but
+it builds locally from public sources:
 
 ```sh
 sudo pacman -Syu --needed base-devel git rust nodejs npm cmake python \
@@ -84,8 +81,8 @@ the local sources, then calls `makepkg`. It checks that only one complete copy
 of the Japanese font is embedded. The packaging recipe is not a standalone
 source download recipe for the AUR.
 
-The workflow runs converter, publisher/importer and frontend tests, then installs
-the package in a separate Arch container without Rust, Node.js or build tools.
+The upstream workflow runs converter, publisher/importer and frontend tests, then
+installs the package in a separate Arch container without Rust, Node.js or build tools.
 It checks dynamic library resolution and renders the installed application's
 welcome screen under Xvfb. The screenshot and application log accompany the
 CI artifacts. The renderer setting is unset by the test so the installed

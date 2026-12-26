@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- PecdDir points at tools/pecd of a Project-Chronos checkout. Its files are
+       used to compare results in CI and are not part of this repository. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(PecdDir)/GMWare.M2.Pecd.dll" />
+    <Reference Include="$(PecdDir)/Concentus.dll" />
+    <Reference Include="$(PecdDir)/CueSharp.dll" />
+    <Reference Include="$(PecdDir)/K4os.Compression.LZ4.dll" />
+    <Reference Include="$(PecdDir)/ZstdSharp.dll" />
+    <Reference Include="$(PecdDir)/System.IO.Pipelines.dll" />
+  </ItemGroup>
+</Project>

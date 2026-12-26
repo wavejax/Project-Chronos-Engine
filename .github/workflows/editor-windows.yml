@@ -1,0 +1,53 @@
+name: Windows editor
+
+on:
+  push:
+    branches: [main, bulk-import]
+    paths:
+      - 'editor/src/**'
+      - 'editor/src-tauri/**'
+      - 'editor/package*.json'
+      - '.github/workflows/editor-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-editor-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  # The bundled Opus sources predate CMake 4.
+  CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: editor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: editor
+      - run: npm ci
+      - name: Test the application
+        run: cargo test --release -p pce-game-editor
+      - run: npm run build -- --ci --bundles nsis
+      - name: Install and start it
+        shell: pwsh
+        run: ./tests/windows-smoke.ps1 -Installer (Get-Item target/release/bundle/nsis/*-setup.exe).FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chronos-editor-windows-x64
+          path: |
+            editor/target/release/pce-game-editor.exe
+            editor/target/release/bundle/nsis/*-setup.exe

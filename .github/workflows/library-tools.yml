@@ -94,3 +94,28 @@ jobs:
         with:
           name: chronos-bulk-windows
           path: editor/target/release/chronos-bulk.exe
+
+  interoperability:
+    name: Interoperability with the older CD converter
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: editor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Zorglub51/Project-Chronos
+          ref: f8654289657f78910ea4bc7f9862bfc62972147c
+          path: chronos
+          sparse-checkout: tools/pecd
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: editor
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: cargo build --release -p pcd-core --example pcd
+      - run: python3 crates/pcd-core/interop/run.py target/release/examples/pcd ../chronos/tools/pecd

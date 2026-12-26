@@ -1,0 +1,149 @@
+# Importing a whole collection
+
+`chronos-bulk` puts a folder of games on a USB drive for the PC Engine Mini,
+CoreGrafx Mini or TurboGrafx-16 Mini. It works out titles, folders, covers and
+settings, lets you change any of them in a spreadsheet, and then builds the
+library. Run it again whenever your collection changes: the library is updated in
+place and save data stays with its game.
+
+You supply the games and a backup of your own console. Neither is included.
+
+## Before the first import
+
+1. **Console firmware.** The console needs the Chronos 1.0 or newer startup files
+   on partitions 6 and 7. The older Project Chronos hack is not enough: it does
+   not know where this library keeps its games. See
+   [console-mod](../console-mod/README.md).
+2. **Console backup.** The `BACKUP` folder made by `setup.bat`, or another
+   source the editor accepts for a new library. The menu, the original fonts and
+   the System Card files for CD games come from it.
+3. **USB drive.** It must be formatted as FAT32. Windows 10 does not offer FAT32
+   for drives over 32 GB, so larger ones need a separate formatting tool.
+   Formatting erases the drive. The program warns about unsuitable USB drives.
+
+## Arrange your games
+
+Folders on your computer become folders on the console:
+
+```text
+My games/
+  1. Favourites/                      numbers only set the order
+    Bonk's Adventure (USA).pce
+    Bonk's Adventure (USA).png        cover: same name as the game
+  2. Shooters/
+    folder.png                        optional picture for the folder
+    Blazing Lazers (USA).pce
+    Gate of Thunder (USA)/            a CD game in its own folder
+      Gate of Thunder (USA).cue
+      Gate of Thunder (USA) (Track 01).bin
+      ...
+      cover.png
+  TurboGrafx-16/                      this name selects the console's other menu
+    Classics/
+      Dungeon Explorer (USA).zip
+```
+
+- **Cards:** `.pce`, `.sgx`, packed `.pce.m`, or a ZIP file with one card in it.
+  Copier headers and reversed American dumps are corrected on the way in; your
+  own files are never changed.
+- **CDs:** `.cue` with its `.bin`, `.iso` or `.wav` tracks, or `.pcd`. Extract
+  7z and RAR archives first, and turn CHD files into CUE/BIN with
+  `chdman extractcd`.
+- **Titles** are the file names without the notes in brackets. `(USA)`,
+  `(Japan)`, `[T-En by ...]` and similar notes are used but not shown. A leading
+  article is put back, so "Legendary Axe, The" becomes "The Legendary Axe".
+- **Covers** can also stay in a separate folder, named after the games, such as
+  a downloaded box art collection. Odd shapes are shown whole on a matching
+  background. Games without a cover get a card with their title.
+- **Folders inside folders** are joined, as in "CD - Shooters", because the
+  console has only one level.
+- Games left outside any folder are grouped by type if there are more than 20.
+
+### The console's limits
+
+A menu shows at most 50 entries, and a folder at most 49 games. Larger folders
+are split by letter, for example "Shooters A-F" and "Shooters G-Z". There are two
+menus, PC Engine and TurboGrafx-16, so a full library has plenty of room.
+
+## Choosing between versions
+
+If the collection has several versions of a game, the program can keep only the
+best. It knows that *Gunhed* is *Blazing Lazers* and that a card and a CD version
+are different games. The usual order is:
+
+1. official English releases, including Japanese releases that are in English;
+2. English fan translations;
+3. Japanese releases.
+
+`--prefer translated,english,japanese` puts fan translations first. Within a
+version, final releases beat prototypes, newer revisions beat older ones and
+verified dumps beat bad ones. Versions that are not used stay in the plan,
+switched off, so you can choose differently for any game.
+
+A translation is recognised from `[T-En ...]`, `[T+Eng ...]`, `[tr en]`,
+"English" or "Translated" in the file name, or a folder named "Translations".
+
+## Guided import
+
+Start `chronos-bulk.exe`, or drop your games folder on it, and answer the
+questions. It pauses after writing the plan so you can edit it.
+
+## The plan
+
+`chronos-plan.csv` has one row per game and opens in any spreadsheet.
+
+| Column | Meaning |
+|---|---|
+| Include | `yes` or `no` |
+| Menu | `PC Engine` or `TurboGrafx-16` |
+| Folder | Menu folder; empty for the main menu. `Shooters; Favourites` puts a game in both, each with its own saves |
+| Order | Optional position in the folder. Games without one follow alphabetically |
+| Title, Japanese title | Shown when the console is set to English or Japanese |
+| Type | `HuCard`, `SuperGrafx`, `CD-ROM2`, `Super CD-ROM2` or `Arcade CD-ROM2` |
+| Players, Genre, Released | Used by the console's sort button |
+| Region | `us` or `jp`: the machine the game believes it runs on |
+| Case | `black`, `white`, `wide` or `SuperGrafx` |
+| Cover | Picture file; empty for a title card |
+| Notes | Why a game is switched off, corrections made, known faults |
+| File | Which file the row is about. Leave it as it is |
+
+Save it as CSV, in place, and close the spreadsheet before building. Making a new
+plan replaces the file, so copy your edited plan if you want to compare them.
+
+### Games known not to work
+
+About two dozen games do not run properly in the console's emulator. They are
+switched off with a note. The information comes from community testing with
+earlier versions, so it is worth trying one you care about.
+
+## Commands
+
+```text
+chronos-bulk plan "D:\My games" --covers "D:\Box art" --best-version
+chronos-bulk build "D:\My games\chronos-plan.csv" --usb F: --backup "D:\Chronos\BACKUP" --built-in-games
+chronos-bulk build "D:\My games\chronos-plan.csv" --usb F:
+chronos-bulk check F:
+```
+
+- `--built-in-games` puts the games that came with the console in one folder.
+- `--remove-missing` takes out games that are no longer in the plan. Any save data
+  is moved to `library/removed` first.
+- `--max-per-folder 25` makes smaller folders.
+- `--audio-kbps 128` makes CD games smaller. The default of 192 matches the
+  existing converter.
+
+## What a later run does
+
+Games are recognised by their contents, not their names. Renaming a file or
+moving it to another folder moves its entry, together with its saves. Discs
+already converted are not converted again, and an interrupted run continues where
+it stopped. Covers, banners and other settings changed in the editor are kept, and
+games added in the editor are left alone.
+
+## How it is tested
+
+Continuous integration builds a library of every game in the bundled table from
+synthetic files and opens all of its menus with the reader that runs on the
+console (`console-mod/hook-src/catalog_library.h`). It does not measure speed or
+memory use on a real console. The upstream project has tested menus of up to 22
+entries on hardware, so start with a few folders before filling a drive.
