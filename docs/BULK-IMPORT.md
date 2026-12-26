@@ -13,7 +13,7 @@ You supply the games and a backup of your own console. Neither is included.
 1. **Console firmware.** The console needs the Chronos 1.0 or newer startup files
    on partitions 6 and 7. The older Project Chronos hack is not enough: it does
    not know where this library keeps its games. See
-   [console-mod](../console-mod/README.md).
+   [updating from the older hack](#updating-from-the-older-hack).
 2. **Console backup.** The `BACKUP` folder made by `setup.bat`, or another
    source the editor accepts for a new library. The menu, the original fonts and
    the System Card files for CD games come from it.
@@ -24,6 +24,33 @@ You supply the games and a backup of your own console. Neither is included.
 
 Cards take very little room. For CDs, count on the size of the data tracks,
 slightly compressed, plus 86 MB per hour of music.
+
+### Updating from the older hack
+
+If you installed Project Chronos with `setup.bat`:
+
+1. Find the `BACKUP` folder from that time and copy it somewhere safe. It should
+   contain `mmcblk0p6`, `mmcblk0p7` and `mmcblk0p9`. **Do not make the backup
+   again if you have it:** the new files would replace the original partitions 6
+   and 7 with the hacked ones.
+2. Connect the console as you did then, start `setup.bat` and choose **2 - Enter
+   recovery mode**. Only if you have no backup, also choose **3 - Backup nand and
+   partitions**. The games in it are the original ones either way.
+3. Download `chronos-p6.zip` and `chronos-p7.zip` from the upstream project's
+   [1.0 alpha release](https://github.com/Zorglub51/Project-Chronos-Engine/releases/tag/v1.0.0-alpha).
+   Do not unpack them.
+4. Close `setup.bat`, start the editor, open **Console backups and partitions…**
+   and choose **Check connection**. Restore `chronos-p6.zip` to P6 and then
+   `chronos-p7.zip` to P7. Check the target each time, and wait until the
+   verification has finished. Leave all other partitions alone.
+
+Without a USB drive the console then starts as it did from the factory. Drives made
+for the older hack no longer work. To go back, enter recovery mode again and choose
+**5** and **7** in `setup.bat`, which restore partitions 6 and 7 from the `BACKUP`
+folder beside it.
+
+These startup files are an alpha version. Their author has tested them on the
+Japanese PC Engine Mini only. See [console partitions](../editor/docs/console-partitions.md).
 
 ## Arrange your games
 

@@ -218,7 +218,7 @@ fn build(build: &Build) -> Result<Report> {
             setup::create(&build.usb, backup, build.built_in_games, cache.path(), &progress)?
         }
     };
-    apply::apply(
+    let report = apply::apply(
         &rows,
         &apply::Options {
             usb: build.usb.clone(),
@@ -229,7 +229,10 @@ fn build(build: &Build) -> Result<Report> {
             bios,
         },
         &progress,
-    )
+    )?;
+    let faults = check::startup(&build.usb);
+    ensure!(faults.is_empty(), "The games are in place, but the console would ignore this drive:\n  {}", faults.join("\n  "));
+    Ok(report)
 }
 
 fn describe_result(report: &Report, usb: &Path) {
@@ -384,7 +387,7 @@ fn run(mut arguments: Arguments) -> Result<()> {
             if let Some(problem) = drive::problem(&usb) {
                 println!("{problem}");
             }
-            let faults = check::library(&usb.join("library"))?;
+            let faults = check::drive(&usb)?;
             ensure!(faults.is_empty(), "The console would have trouble with this library:\n  {}", faults.join("\n  "));
             println!("The console should have no trouble with this library.");
             Ok(())

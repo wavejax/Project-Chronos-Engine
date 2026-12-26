@@ -25,7 +25,7 @@ fn expected(folders: &[(&str, &[&str])]) -> Vec<(String, Vec<String>)> {
     folders.iter().map(|(folder, games)| (folder.to_string(), games.iter().map(|game| game.to_string()).collect())).collect()
 }
 fn assert_complete(bench: &Bench) {
-    assert_eq!(check::library(&bench.library()).unwrap(), Vec::<String>::new());
+    assert_eq!(check::drive(&bench.usb()).unwrap(), Vec::<String>::new());
     assert_eq!(
         bench.menu("jp"),
         expected(&[
@@ -160,6 +160,11 @@ fn commands_work_without_questions_and_report_mistakes() {
     assert!(run(&[text("plan"), games.as_os_str(), text("--best-version")], "").0);
     let (worked, said) = build(&[]);
     assert!(worked && said.contains("Done. 1 added, 0 updated, 3 unchanged"), "{said}");
+
+    // The console would quietly start without this drive.
+    fs::write(usb.join("game/save/old.bin"), b"from an older drive").unwrap();
+    let (worked, said) = run(&[text("check"), usb.as_os_str()], "");
+    assert!(!worked && said.contains("game/save"), "{said}");
 
     let (worked, said) = run(&[text("check"), Path::new("not a drive").as_os_str()], "");
     assert!(!worked, "{said}");

@@ -106,6 +106,32 @@ impl Checker<'_> {
     }
 }
 
+/// What the console's startup script insists on (`console-mod/pce-usb-lib.sh`).
+/// If anything is wrong it does not complain, but starts without the drive.
+pub fn startup(usb: &Path) -> Vec<String> {
+    let mut faults = Vec::new();
+    for (name, present) in [
+        ("game/m2engage", usb.join("game/m2engage").is_file()),
+        ("library/published/roms", usb.join("library/published/roms").is_dir()),
+        ("library/published/save/data_008_0000.bin", usb.join("library/published/save/data_008_0000.bin").is_file()),
+    ] {
+        if !present {
+            faults.push(format!("{name}: is missing"));
+        }
+    }
+    if fs::read_dir(usb.join("game/save")).is_ok_and(|mut files| files.next().is_some()) {
+        faults.push("game/save: must be empty, as saves belong in library/published/save".into());
+    }
+    faults
+}
+
+/// Everything that would keep a drive from working in the console.
+pub fn drive(usb: &Path) -> Result<Vec<String>> {
+    let mut faults = startup(usb);
+    faults.extend(library(&usb.join("library"))?);
+    Ok(faults)
+}
+
 /// Problems the console would have with a library; empty if there are none.
 pub fn library(library: &Path) -> Result<Vec<String>> {
     let mut checker = Checker { library, faults: Vec::new() };
