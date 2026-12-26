@@ -90,6 +90,7 @@ ALIASES = {
     "CD Hanafuda - Bishoujo Fan Club": "CD Hanafuda Bishōjo Gambler",
     "Cyber City Oedo 808 - Kemono no Alignment": "Cyber City Oedo: Kemono no Alignment",
     "Exile II - Janen no Jishou": "Exile: Wicked Phenomenon",
+    "Faerie Dust Story - Meikyuu no Elfeene": "Meikyū no Elfine",
     "Fantastic Night Dreams - Cotton": "Cotton",
     "Far East of Eden - Tengai Makyou - Fuun Kabuki-den": "Tengai Makyō: Fūun Kabukiden",
     "Far East of Eden - Tengai Makyou - Ziria": "Tengai Makyō: Ziria",
@@ -158,6 +159,7 @@ ALIASES = {
     "Sugoroku, The '92 - Nari Tore - Nariagari Trendy": "Naritore: The Sugoroku '92",
     "Super Real Mahjong PIV Custom": "Super Real Mahjong PIV",
     "Tenseiryuu - Saint Dragon": "Saint Dragon",
+    "Super Real Mahjong PII-III Custom": "Super Real Mahjong P II / III Custom",
     "Terra Cresta II - Mandoler no Gyakushuu": "Terra Cresta II: Mandler's Counterattack",
     "Xevious - Fardraut Densetsu": "Xevious: Fardraut Saga",
     "You-You Jinsei": "Yūyū Jinsei",
@@ -196,17 +198,7 @@ ENGLISH = {
 SEPARATE = ("PC Engine Hyper Catalog", "TV Sports Baseball")
 # Released games that the Wikipedia list leaves out: kind, title, Japanese date.
 MISSING = [
-    ("hucard", "The NewZealand Story", "1990-02-23"),
     ("hucard", "R-Type II", "1988-06-03"),
-    ("hucard", "The Tower of Druaga", "1992-06-25"),
-    ("cd", "Faerie Dust Story: Meikyuu no Elfeene", "1990-07-06"),
-    ("cd", "The Manhole", "1991-03-22"),
-    ("cd", "The Pro Yakyuu", ""),
-    ("scd", "The Pro Yakyuu Super", ""),
-    ("scd", "The Pro Yakyuu Super '94", ""),
-    ("scd", "Super Real Mahjong PII-III Custom", ""),
-    ("scd", "The TV Show", "1995-09-29"),
-    ("acd", "The Atlas: Renaissance Voyager", "1994-03-04"),
 ]
 
 
@@ -249,8 +241,9 @@ def base(name):
 
 
 def plain(cell):
+    cell = re.sub(r'^\s*(?:[\w-]+="[^"]*"\s*)+\|', "", cell)  # Attributes of the table cell, not text.
     cell = re.sub(r"<ref[^>]*/>|<ref.*?</ref>|<sup>.*?</sup>|\{\{efn.*", "", cell, flags=re.S)
-    cell = re.sub(r"\[\[(?:[^\]|]*\|)?([^\]]*)\]\]", r"\1", cell)
+    cell = re.sub(r"\[\[(?:[^\]]*\|)?([^\]|]*)\]\]", r"\1", cell)
     cell = re.sub(r"\{\{(?:nihongo|lang)[^|}]*\|([^|}]*)[^}]*\}\}", r"\1", cell)
     cell = re.sub(r"\{\{[^}]*\}\}|<[^>]+>|''+", "", cell)
     cell = re.sub(r"\s+", " ", cell.replace("&nbsp;", " ")).strip(" /•")

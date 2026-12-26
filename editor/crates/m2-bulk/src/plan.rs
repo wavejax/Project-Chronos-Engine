@@ -193,7 +193,7 @@ pub fn draft(root: &Path, found: &Found, facts: &Facts, settings: &Settings) -> 
             notes.extend(source.name.faults.iter().map(|fault| fault.to_string()));
             notes.extend(source.changes.iter().map(|change| change.to_string()));
             if !certain {
-                notes.push("CD type not known; assuming Super CD-ROM2".into());
+                notes.push("CD type not known; if the game asks for an Arcade Card, change Type".into());
             }
             let unsupported = m2_publish::fonts::unsupported_characters(&title).unwrap_or_default();
             if !unsupported.is_empty() {

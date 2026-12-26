@@ -119,7 +119,7 @@ fn the_program_asks_for_everything_it_needs() {
     let backup = bench.console_backup("40");
     let (games, usb) = (bench.games(), bench.usb());
     // No separate covers, best versions only, official English first, plan is fine.
-    let plan = "\n\n\n\n";
+    let plan = "no such folder\n\n\n\n\n";
     // Windows also asks whether this folder is meant, as it is not a USB drive.
     let answers = format!("{plan}{}\n\n{}\n\n", usb.display(), backup.display());
     let (worked, said) = run(&[games.as_os_str()], &answers);

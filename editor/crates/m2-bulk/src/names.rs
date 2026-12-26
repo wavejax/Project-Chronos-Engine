@@ -62,8 +62,12 @@ fn plain(c: char) -> Option<char> {
         'Ñ' => 'N',
         'ç' => 'c',
         'Ç' => 'C',
+        'ý' | 'ÿ' => 'y',
+        'Ý' => 'Y',
         '×' => 'x',
+        '¹' => '1',
         '²' => '2',
+        '³' => '3',
         '‘' | '’' | '´' => '\'',
         '–' | '—' => '-',
         '\u{a0}' | '\u{3000}' => ' ',
@@ -78,7 +82,7 @@ pub fn unaccented(text: &str) -> String {
 /// Spelling-insensitive form used to recognise the same title written
 /// differently. `tools/build-game-facts.py` computes the same form.
 pub fn key(title: &str) -> String {
-    let text = unaccented(title).to_lowercase().replace('&', " and ");
+    let text = unaccented(title).to_lowercase().replace('&', " and ").replace('½', "1 2");
     let text: String = text.chars().filter(|c| !matches!(c, '\'' | '`' | '.')).collect();
     let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
     let significant: Vec<&str> = words.iter().copied().filter(|w| !matches!(*w, "the" | "a" | "an")).collect();
@@ -381,6 +385,9 @@ mod tests {
             ("21 Emon: Mezase! Hotel Ō", "21 Emon - Mezase! Hotel Ou"),
             ("Rock & Roll", "Rock and Roll"),
             ("Ｒ－ＴＹＰＥ", "R-Type"),
+            ("Ranma ½", "Ranma 1-2"),
+            ("Linda³", "Linda^3"),
+            ("Aýa", "Aya"),
         ] {
             assert_eq!(key(a), key(b), "{a} / {b}");
         }

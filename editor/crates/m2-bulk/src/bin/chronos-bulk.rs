@@ -303,10 +303,16 @@ fn guided(games: Option<PathBuf>) -> Result<()> {
     let update = !file.exists() || yes("There is already a plan in that folder. Bring it up to date with your games? Changes you made to it are kept.", true)?;
     if update {
         let mut settings = Settings::default();
-        let covers = ask("Where are your cover pictures? Press Enter if they are with the games, or if you have none.")?;
-        if !covers.is_empty() {
-            settings.cover_folders.push(path(&covers));
-            ensure!(settings.cover_folders[0].is_dir(), "There is no folder {}", settings.cover_folders[0].display());
+        loop {
+            let covers = ask("Where are your cover pictures? Press Enter if they are with the games, or if you have none.")?;
+            if covers.is_empty() {
+                break;
+            }
+            if path(&covers).is_dir() {
+                settings.cover_folders.push(path(&covers));
+                break;
+            }
+            println!("There is no folder {}", path(&covers).display());
         }
         settings.best_version_only = yes("If a game is there in several versions, keep only the best one?\n(Official English first, then fan translations, then Japanese.)", true)?;
         if settings.best_version_only && yes("Would you rather have fan translations before official English versions?", false)? {

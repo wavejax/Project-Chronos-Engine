@@ -35,6 +35,8 @@ pub struct Index {
     pictures: Vec<Picture>,
     by_name: HashMap<String, Vec<usize>>,
     by_title: HashMap<String, Vec<usize>>,
+    /// By position in the game table, for titles with other subtitles.
+    by_game: HashMap<usize, Vec<usize>>,
 }
 
 impl Index {
@@ -45,6 +47,9 @@ impl Index {
             let name = parse(&stem);
             index.by_name.entry(file_key(&stem)).or_default().push(number);
             index.by_title.entry(key(&name.title)).or_default().push(number);
+            for game in [true, false].into_iter().filter_map(|is_cd| Facts::bundled().find(is_cd, &name.title)) {
+                index.by_game.entry(game).or_default().push(number);
+            }
             let folders = path.parent().unwrap_or(Path::new("")).to_string_lossy().to_lowercase();
             let for_cd = folders.split(|c: char| !c.is_alphanumeric()).any(|word| matches!(word, "cd" | "cdrom" | "cdrom2" | "scd"));
             index.pictures.push(Picture { path, name, for_cd });
@@ -106,6 +111,7 @@ impl Index {
             .get(&file_key(&own))
             .and_then(best)
             .or_else(|| titles.iter().find_map(|title| self.by_title.get(&key(title)).and_then(best)))
+            .or_else(|| self.by_game.get(&source.fact?).and_then(best))
             .map(|picture| picture.path.as_path())
     }
 }
@@ -288,6 +294,12 @@ mod tests {
         assert_eq!(find("Bonk 3 - Bonk's Big Adventure (USA).cue").unwrap(), "CD/Bonk 3 - Bonk's Big Adventure (USA).png");
         assert_eq!(find("Bonk 3 - Bonk's Big Adventure (USA).pce").unwrap(), "PCE/Bonk 3 - Bonk's Big Adventure (USA).png");
         assert_eq!(find("Unknown Homebrew.pce"), None);
+
+        let index = Index::new(["Wallaby!! - Usagi no Kuni no Kangaroo Race (Japan).png", "F1 Circus (Japan).png", "F1 Circus '92 - The Speed of Sound (Japan).png"].map(PathBuf::from));
+        let find = |path: &str| index.find(&source(path, None), facts).map(|path| path.to_string_lossy().into_owned());
+        assert_eq!(find("Wallaby!! (Japan).pce").unwrap(), "Wallaby!! - Usagi no Kuni no Kangaroo Race (Japan).png");
+        assert_eq!(find("F1 Circus '92 (Japan).pce").unwrap(), "F1 Circus '92 - The Speed of Sound (Japan).png");
+        assert_eq!(find("F1 Circus '91 - World Championship (Japan).pce"), None);
     }
 
     #[test]

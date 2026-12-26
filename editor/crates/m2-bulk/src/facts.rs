@@ -206,6 +206,19 @@ mod tests {
     }
 
     #[test]
+    fn the_bundled_table_has_clean_and_distinct_titles() {
+        let mut seen = HashMap::new();
+        for game in &Facts::bundled().games {
+            for name in std::iter::once(&game.title).chain(&game.aliases) {
+                assert!(!name.is_empty() && !name.contains(['|', '=', '[', ']', '{', '}', '<', '>']), "{name}");
+            }
+            if let Some(other) = seen.insert((game.kind.is_cd(), key(&game.title)), &game.title) {
+                panic!("{} and {other} are listed separately", game.title);
+            }
+        }
+    }
+
+    #[test]
     fn a_shared_main_title_is_not_guessed() {
         let facts = Facts::bundled();
         assert_eq!(facts.find(true, "Cosmic Fantasy 4"), None); // Two discs sold separately.
@@ -220,7 +233,9 @@ mod tests {
         let game = |is_cd, title| &facts.games[facts.find(is_cd, title).unwrap()];
         assert_eq!(game(false, "Daimakaimura").kind, Kind::SuperGrafx);
         assert_eq!(game(true, "Akumajou Dracula X - Chi no Rondo").kind, Kind::SuperCd);
-        assert_eq!(game(true, "Garou Densetsu Special").kind, Kind::ArcadeCd);
+        for title in ["Garou Densetsu Special", "Linda^3", "Ginga Fukei Densetsu Sapphire", "Sapphire", "Ryuuko no Ken", "Private Eye Dol", "Madou Monogatari I - Honoo no Sotsuenji"] {
+            assert_eq!(game(true, title).kind, Kind::ArcadeCd, "{title}"); // Would not start with another card.
+        }
         assert_eq!(game(false, "Blazing Lazers").genre, "Shooter");
         assert_eq!(game(false, "Populous").status, Status::Fails);
         assert_eq!(game(true, "Popful Mail").status, Status::Partial);

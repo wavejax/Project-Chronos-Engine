@@ -138,6 +138,22 @@ mod tests {
     }
 
     #[test]
+    fn translations_are_matched_with_originals_under_other_titles() {
+        for (original, translation) in [
+            ("Akumajou Dracula X - Chi no Rondo (Japan).cue", "Castlevania - Rondo of Blood (Japan) [T-En by A v1.1].cue"),
+            ("Snatcher CD-ROMantic (Japan).cue", "Snatcher (English).cue"),
+            ("Ginga Ojousama Densetsu Yuna (Japan).cue", "Galaxy Fraulein Yuna [T-En by B].cue"),
+            ("Legend of Xanadu - Kaze no Densetsu Xanadu (Japan).cue", "Legend of Xanadu, The (Japan) [T-En by C].cue"),
+            ("Cosmic Fantasy - Bouken Shounen Yuu (Japan).cue", "Cosmic Fantasy (Japan) [T-En by D].cue"),
+            ("Ninja Ryuukenden (Japan).pce", "Ninja Gaiden (Japan) [T-En by E].pce"),
+            ("Jaseiken Necromancer (Japan).pce", "Necromancer (Japan) (T-En).pce"),
+        ] {
+            assert_eq!(kept(&[original, translation], "english"), [translation]);
+            assert_eq!(kept(&[original, translation], "japanese"), [original]);
+        }
+    }
+
+    #[test]
     fn good_final_releases_beat_other_copies() {
         for (names, best) in [
             (["R-Type (USA).pce", "R-Type (USA) (Beta).pce"], 0),

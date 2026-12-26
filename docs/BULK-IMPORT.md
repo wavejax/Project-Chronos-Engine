@@ -18,9 +18,10 @@ You supply the games and a backup of your own console. Neither is included.
    source the editor accepts for a new library. The menu, the original fonts and
    the System Card files for CD games come from it.
 3. **USB drive.** It must be formatted as FAT32, with an MBR partition table. The
-   console uses the first partition it finds, so one is best. Windows 10 does not
-   offer FAT32 for drives over 32 GB, so larger ones need a separate formatting
-   tool. Formatting erases the drive. The program warns about unsuitable drives.
+   console uses the first partition it finds, so make only one. Windows 10 does not
+   offer FAT32 for drives over 32 GB. [Rufus](https://rufus.ie) does: choose **Non
+   bootable**, the partition scheme MBR and the file system **Large FAT32**.
+   Formatting erases the drive. The program warns about unsuitable drives.
 
 Cards take very little room. For CDs, count on the size of the data tracks,
 slightly compressed, plus 86 MB per hour of music.
@@ -83,8 +84,12 @@ My games/
   `(Japan)`, `[T-En by ...]` and similar notes are used but not shown. A leading
   article is put back, so "Legendary Axe, The" becomes "The Legendary Axe".
 - **Covers** can also stay in a separate folder, named after the games, such as
-  a downloaded box art collection. Odd shapes are shown whole on a matching
-  background. Games without a cover get a card with their title.
+  a downloaded box art collection. The libretro collections for
+  [cards](https://github.com/libretro-thumbnails/NEC_-_PC_Engine_-_TurboGrafx_16) and
+  [CDs](https://github.com/libretro-thumbnails/NEC_-_PC_Engine_CD_-_TurboGrafx-CD) have a
+  picture for about nine in ten games; use their `Named_Boxarts` folders. Odd
+  shapes are shown whole on a matching background. Games without a cover get a
+  card with their title.
 - **Folders inside folders** are joined, as in "CD - Shooters", because the
   console has only one level.
 - Games left outside any folder are grouped by type if there are more than 20.

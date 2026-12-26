@@ -9,3 +9,9 @@ members = [
     "crates/pcd-core",
     "crates/m2-bulk",
 ]
+
+# Also for tests: Opus is far too slow without optimisation, and on Windows its
+# debug version needs another C runtime than Rust uses.
+[profile.dev.package.audiopus_sys]
+opt-level = 3
+debug = false
