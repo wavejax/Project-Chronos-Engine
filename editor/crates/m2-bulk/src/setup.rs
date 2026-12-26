@@ -41,6 +41,11 @@ pub fn create(usb: &Path, backup: &Path, built_in_games: bool, cache: &Path, pro
         _ => progress(Event::Step(&update.message)),
     })
     .context("Create the library from the console backup")?;
+    if result.bios.is_none() {
+        progress(Event::Note("The System Cards could not be read from the CD games in the backup, so CDs cannot be converted yet."));
+    }
+    // Left out: advice about the settings of the editor.
+    result.warnings.iter().filter(|warning| !warning.contains("in Settings")).for_each(|warning| progress(Event::Note(warning)));
     if built_in_games {
         shelve_built_in(&usb.join("library"))?;
     }

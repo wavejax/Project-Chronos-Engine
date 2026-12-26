@@ -91,6 +91,10 @@ impl Screen {
                 self.finish(&mut width);
                 println!("{}...", text.trim_end_matches(['…', '.']));
             }
+            Event::Note(text) => {
+                self.finish(&mut width);
+                println!("{}", wrap(&format!("Note: {text}")));
+            }
             Event::Game { done, total, title, doing } => {
                 let text = format!("  [{done}/{total}] {doing} {title}");
                 let text: String = text.trim_end().chars().take(76).collect();

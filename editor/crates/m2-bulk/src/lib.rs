@@ -22,6 +22,8 @@ pub mod setup;
 /// Something to show while work is going on.
 pub enum Event<'a> {
     Step(&'a str),
+    /// Something that may need attention, although work goes on.
+    Note(&'a str),
     Game { done: usize, total: usize, title: &'a str, doing: &'a str },
 }
 

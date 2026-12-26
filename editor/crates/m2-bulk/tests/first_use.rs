@@ -172,6 +172,19 @@ fn commands_work_without_questions_and_report_mistakes() {
     assert!(!worked && said.contains("biuld"), "{said}");
 }
 
+#[test]
+fn unreadable_system_cards_are_explained_and_cards_still_added() {
+    let bench = collection();
+    let backup = bench.console_backup("40");
+    fs::write(backup.join("game/system/roms/disc_j.pcd"), b"damaged").unwrap();
+    let (games, usb, plan) = (bench.games(), bench.usb(), bench.games().join("chronos-plan.csv"));
+    assert!(run(&[text("plan"), games.as_os_str(), text("--best-version")], "").0);
+    let (worked, said) = run(&[text("build"), plan.as_os_str(), text("--usb"), usb.as_os_str(), text("--backup"), backup.as_os_str()], "");
+    assert!(worked && said.contains("Done. 2 added"), "{said}");
+    assert!(said.contains("Note: The System Cards could not be read") && said.contains("disc_j.pcd"), "{said}");
+    assert!(said.contains("Ys IV") && said.contains("System Card files from your own console"), "{said}");
+}
+
 /// For trying the program by hand without a console.
 #[test]
 #[ignore = "only writes a made-up console backup to the new folder CHRONOS_SAMPLE"]
