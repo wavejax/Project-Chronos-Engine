@@ -96,8 +96,8 @@ fn a_backup_without_the_games_partition_changes_nothing() {
 fn the_games_partition_saved_by_setup_bat_is_read_directly() {
     let bench = collection();
     let files = bench.console_backup("40");
-    let backup = bench.dir.path().join("partitions");
-    fs::create_dir(&backup).unwrap();
+    let backup = bench.dir.path().join("old hack/BACKUP");
+    fs::create_dir_all(&backup).unwrap();
     fs::write(backup.join("mmcblk0p7"), vec![0; 4096]).unwrap();
     fs::write(backup.join("mmcblk0p10"), vec![0; 4096]).unwrap();
     let made = Command::new("mke2fs")
@@ -108,6 +108,9 @@ fn the_games_partition_saved_by_setup_bat_is_read_directly() {
         .expect("This test needs mke2fs from e2fsprogs");
     assert!(made.success());
     let cache = tempfile::tempdir().unwrap();
+    // The folder with setup.bat is as good as the one inside it.
+    assert_eq!(setup::find_backup(&bench.dir.path().join("old hack")), backup);
+    assert_eq!(setup::find_backup(&backup), backup);
     assert!(setup::create(&bench.usb(), &backup, true, cache.path(), &|_| {}).unwrap().is_some());
     assert_eq!(bench.menu("us"), expected(&[(BUILT_IN, &["Console Card US"])]));
     assert_eq!(check::library(&bench.library()).unwrap(), Vec::<String>::new());
@@ -121,9 +124,11 @@ fn the_program_asks_for_everything_it_needs() {
     // No separate covers, best versions only, official English first, plan is fine.
     let plan = "no such folder\n\n\n\n\n";
     // Windows also asks whether this folder is meant, as it is not a USB drive.
-    let answers = format!("{plan}{}\n\n{}\n\n", usb.display(), backup.display());
+    // Then the wrong folder is given for the backup, and corrected.
+    let answers = format!("{plan}{}\n\n{}\n\n{}\n\n", usb.display(), games.display(), backup.display());
     let (worked, said) = run(&[games.as_os_str()], &answers);
     assert!(worked, "{said}");
+    assert!(said.contains("does not look like a complete backup"), "{said}");
     assert!(said.contains("Done. 3 added, 0 updated, 0 unchanged, 0 moved, 0 removed."), "{said}");
     assert_complete(&bench);
 

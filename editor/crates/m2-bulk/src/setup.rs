@@ -4,7 +4,10 @@ use anyhow::{ensure, Context, Result};
 use m2_import::BiosConfig;
 use m2_publish::{identity::atomic_write_json, runtime_assets::prepare_entry_assets};
 use serde_json::{json, Value};
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
@@ -31,6 +34,14 @@ pub fn upgrade(usb: &Path) -> Result<()> {
     let library = usb.join("library");
     m2_publish::source_library::prepare(&library, &library.join("templates"))?;
     Ok(())
+}
+
+/// `setup.bat` keeps the partitions in a folder beside it, which is easily
+/// confused with the one that contains it.
+pub fn find_backup(folder: &Path) -> PathBuf {
+    let inside = folder.join("BACKUP");
+    let has_games = |folder: &Path| folder.join("mmcblk0p9").is_file();
+    if !has_games(folder) && has_games(&inside) { inside } else { folder.to_owned() }
 }
 
 /// Create `game` and `library`. The System Card files found in the backup are

@@ -293,6 +293,23 @@ fn ask_folder(question: &str) -> Result<PathBuf> {
     }
 }
 
+/// Asks until the folder is a console backup, including the System Cards that
+/// converting discs needs, so that a mix-up shows before any long work.
+fn ask_backup(question: &str) -> Result<PathBuf> {
+    let cache = tempfile::tempdir()?;
+    loop {
+        let folder = setup::find_backup(&ask_folder(question)?);
+        match m2_import::bios_from_dump(&folder, cache.path()) {
+            Ok(_) => return Ok(folder),
+            Err(error) => {
+                if yes(&format!("This does not look like a complete backup: {error:#}\nUse it anyway?"), false)? {
+                    return Ok(folder);
+                }
+            }
+        }
+    }
+}
+
 fn guided(games: Option<PathBuf>) -> Result<()> {
     println!("{}", wrap("This puts a folder of PC Engine and TurboGrafx-16 games on a USB drive for the Mini.\nNothing in your games folder is changed, apart from adding the plan file."));
     let games = match games {
@@ -335,11 +352,11 @@ fn guided(games: Option<PathBuf>) -> Result<()> {
     };
     let (mut backup, mut built_in_games, mut remove_missing) = (None, false, false);
     if setup::state(&usb) == setup::State::Missing {
-        backup = Some(ask_folder("Where is the backup of your console? This is the BACKUP folder made by setup.bat.")?);
+        backup = Some(ask_backup("Where is the backup of your console? This is the BACKUP folder made by setup.bat.")?);
         built_in_games = yes("Also include the games that came with the console, in a folder of their own?", true)?;
     } else {
         if needs_system_cards(&file, &usb)? {
-            backup = Some(ask_folder("Converting CD games needs files from your console. Where is its backup, the BACKUP folder made by setup.bat?")?);
+            backup = Some(ask_backup("Converting CD games needs files from your console. Where is its backup, the BACKUP folder made by setup.bat?")?);
         }
         remove_missing = yes("Take out games that are no longer in your plan? Their save data is kept aside.", false)?;
     }
@@ -378,7 +395,7 @@ fn run(mut arguments: Arguments) -> Result<()> {
         Some("build") => {
             arguments.words.remove(0);
             let usb = arguments.value("--usb")?.map(|usb| path(&usb)).context("Say where the library goes with --usb")?;
-            let backup = arguments.value("--backup")?.map(|backup| path(&backup));
+            let backup = arguments.value("--backup")?.map(|backup| setup::find_backup(&path(&backup)));
             let games = arguments.value("--games")?.map(|games| path(&games));
             let limit = arguments.value("--max-per-folder")?.map_or(Ok(menu::FOLDER_LIMIT), |limit| limit.parse()).context("--max-per-folder needs a number")?;
             let kbps: i32 = arguments.value("--audio-kbps")?.map_or(Ok(192), |kbps| kbps.parse()).context("--audio-kbps needs a number")?;
