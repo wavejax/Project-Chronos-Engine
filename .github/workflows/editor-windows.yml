@@ -40,6 +40,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: editor
+          # Cargo does not notice when these settings change.
+          key: ${{ hashFiles('editor/.cargo/config.toml') }}
       - run: npm ci
       - name: Test the application
         run: cargo test --locked --release -p pce-game-editor

@@ -44,6 +44,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: editor
+          # Cargo does not notice when these settings change.
+          key: ${{ hashFiles('editor/.cargo/config.toml') }}
       - name: Test the library crates
         run: cargo test --locked --no-fail-fast -p pcd-core -p m2-mzs -p m2-psb -p m2-publish -p m2-import -p m2-bulk
 
@@ -56,6 +58,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: editor
+          # Cargo does not notice when these settings change.
+          key: ${{ hashFiles('editor/.cargo/config.toml') }}
       - name: Build a library of every listed game
         working-directory: editor
         env:
@@ -89,6 +93,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: editor
+          # Cargo does not notice when these settings change.
+          key: ${{ hashFiles('editor/.cargo/config.toml') }}
       - run: cargo build --locked --release -p m2-bulk
       - name: Check that it starts
         run: ./target/release/chronos-bulk.exe --version && ./target/release/chronos-bulk.exe --help
@@ -116,6 +122,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: editor
+          # Cargo does not notice when these settings change.
+          key: ${{ hashFiles('editor/.cargo/config.toml') }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
