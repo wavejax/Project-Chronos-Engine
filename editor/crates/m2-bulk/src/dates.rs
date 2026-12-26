@@ -17,11 +17,11 @@ fn month(text: &str) -> Option<u32> {
 }
 
 fn year(text: &str) -> Option<u32> {
-    number(text).map(|year| match year {
-        0..=29 => 2000 + year,
-        30..=99 => 1900 + year,
-        _ => year,
-    })
+    match number(text).filter(|_| text.len() >= 2)? {
+        year @ 0..=29 => Some(2000 + year),
+        year @ 30..=99 => Some(1900 + year),
+        year => Some(year),
+    }
 }
 
 fn read(text: &str, day_first: bool) -> Option<(u32, Option<u32>, Option<u32>)> {

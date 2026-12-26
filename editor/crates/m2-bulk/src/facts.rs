@@ -68,7 +68,16 @@ pub struct Fact {
     pub genre: String,
     pub players: Option<u32>,
     pub status: Status,
+    /// `us` or `jp` if only that release has the problem.
+    pub only: String,
     pub note: String,
+}
+
+impl Fact {
+    /// How well the American or Japanese release runs on the console.
+    pub fn status_of(&self, american: bool) -> Status {
+        if self.only.is_empty() || (self.only == "us") == american { self.status } else { Status::Works }
+    }
 }
 
 pub struct Facts {
@@ -98,6 +107,7 @@ impl Facts {
                 "acd" => Kind::ArcadeCd,
                 other => panic!("bundled game table: unknown kind {other}"),
             };
+            let (status, only) = record[7].split_once(':').unwrap_or((&record[7], ""));
             let fact = Fact {
                 kind,
                 title: text(1),
@@ -106,12 +116,13 @@ impl Facts {
                 america: text(4),
                 genre: text(5),
                 players: record[6].parse().ok(),
-                status: match &record[7] {
+                status: match status {
                     "minor" => Status::Minor,
                     "partial" => Status::Partial,
                     "fails" => Status::Fails,
                     _ => Status::Works,
                 },
+                only: only.to_owned(),
                 note: text(8),
             };
             for name in std::iter::once(&fact.title).chain(&fact.aliases) {

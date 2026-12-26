@@ -45,7 +45,7 @@ PROBLEMS = {
     ("hucard", "Battle Royale"): ("fails", "does not start"),
     ("hucard", "Chikudenya Tobe"): ("fails", "stops at the title screen"),
     ("hucard", "Populous"): ("fails", "stops when a game begins"),
-    ("hucard", "Jack Nicklaus' Turbo Golf"): ("partial", "US version has graphics faults; the Japanese version works"),
+    ("hucard", "Jack Nicklaus' Turbo Golf"): ("partial:us", "graphics faults; the Japanese version works"),
     ("hucard", "Cross Wiber: Cyber Combat Police"): ("minor", "slight shake at the bottom of the screen"),
     ("hucard", "Jackie Chan's Action Kung Fu"): ("minor", "slight wobble at the bottom of the screen"),
     ("hucard", "Pachio-kun: Juban Shobu"): ("minor", "slight shake during the intro"),

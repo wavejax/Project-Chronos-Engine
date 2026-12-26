@@ -1,5 +1,6 @@
 //! Choosing between several versions of the same game.
 use crate::{
+    facts::{Facts, Status},
     names::{key, Language, Region},
     scan::Source,
 };
@@ -49,8 +50,9 @@ impl std::str::FromStr for Preference {
 const AVOID: [&str; 5] = ["bad dump", "overdump", "pirate copy", "demo", "translated into another language"];
 
 /// Lower is better.
-fn rank(source: &Source, preference: &Preference) -> impl Ord {
+fn rank(source: &Source, facts: &Facts, preference: &Preference) -> impl Ord {
     let name = &source.name;
+    let status = source.fact.map_or(Status::Works, |fact| facts.games[fact].status_of(name.region.is_western()));
     let version = match name.language {
         Language::English => Some(Version::English),
         Language::Translated => Some(Version::Translated),
@@ -61,6 +63,7 @@ fn rank(source: &Source, preference: &Preference) -> impl Ord {
     let region = [Region::Usa, Region::World, Region::Europe, Region::Japan].iter().position(|r| *r == name.region).unwrap_or(4);
     (
         name.faults.iter().any(|fault| AVOID.contains(fault)),
+        status >= Status::Partial,
         language,
         name.faults.len(),
         name.rerelease,
@@ -73,7 +76,7 @@ fn rank(source: &Source, preference: &Preference) -> impl Ord {
 }
 
 /// For every source, the position of the version to use instead of it, if any.
-pub fn better_versions(sources: &[Source], preference: &Preference) -> Vec<Option<usize>> {
+pub fn better_versions(sources: &[Source], facts: &Facts, preference: &Preference) -> Vec<Option<usize>> {
     let mut groups: HashMap<(bool, Result<usize, String>), Vec<usize>> = HashMap::new();
     for (index, source) in sources.iter().enumerate() {
         let game = source.fact.ok_or_else(|| key(&source.name.title));
@@ -81,7 +84,7 @@ pub fn better_versions(sources: &[Source], preference: &Preference) -> Vec<Optio
     }
     let mut better = vec![None; sources.len()];
     for group in groups.values() {
-        let best = *group.iter().min_by_key(|index| rank(&sources[**index], preference)).unwrap();
+        let best = *group.iter().min_by_key(|index| rank(&sources[**index], facts, preference)).unwrap();
         for &index in group.iter().filter(|index| **index != best) {
             better[index] = Some(best);
         }
@@ -92,7 +95,7 @@ pub fn better_versions(sources: &[Source], preference: &Preference) -> Vec<Optio
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{facts::Facts, names::parse, scan::Format};
+    use crate::{names::parse, scan::Format};
 
     fn sources(names: &[&str]) -> Vec<Source> {
         names
@@ -113,7 +116,7 @@ mod tests {
             .collect()
     }
     fn kept<'a>(names: &[&'a str], preference: &str) -> Vec<&'a str> {
-        let better = better_versions(&sources(names), &preference.parse().unwrap());
+        let better = better_versions(&sources(names), Facts::bundled(), &preference.parse().unwrap());
         names.iter().zip(better).filter(|(_, better)| better.is_none()).map(|(name, _)| *name).collect()
     }
 
@@ -146,6 +149,14 @@ mod tests {
         ] {
             assert_eq!(kept(&names, "english"), [names[best]]);
         }
+    }
+
+    #[test]
+    fn a_release_that_works_beats_one_that_does_not() {
+        let names = ["Jack Nicklaus' Turbo Golf (USA).pce", "Jack Nicklaus' Greatest 18 Holes of Major Championship Golf (Japan) (En).pce"];
+        assert_eq!(kept(&names, "english"), [names[1]]);
+        let names = ["Populous (Japan).pce", "Populous (Japan) [T-En by C].pce"]; // Neither works.
+        assert_eq!(kept(&names, "english"), [names[1]]);
     }
 
     #[test]

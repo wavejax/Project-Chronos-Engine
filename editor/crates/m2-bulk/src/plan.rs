@@ -2,7 +2,7 @@
 //! spreadsheet so everything can be reviewed and changed before importing.
 use crate::{
     choose::{better_versions, Preference},
-    covers,
+    covers, dates,
     facts::{Facts, Kind, Status},
     names::{order_prefix, sort_key, Language, Region},
     scan::{Found, Source},
@@ -148,7 +148,7 @@ fn kind_of(source: &Source, facts: &Facts) -> (Kind, bool) {
 
 pub fn draft(root: &Path, found: &Found, facts: &Facts, settings: &Settings) -> Result<Vec<Row>> {
     let better = if settings.best_version_only {
-        better_versions(&found.games, &settings.preference)
+        better_versions(&found.games, facts, &settings.preference)
     } else {
         vec![None; found.games.len()]
     };
@@ -163,6 +163,10 @@ pub fn draft(root: &Path, found: &Found, facts: &Facts, settings: &Settings) -> 
             let fact = source.fact.map(|fact| &facts.games[fact]);
             let (kind, certain) = kind_of(source, facts);
             let (lineup, folder) = place(&source.menu, settings.default_lineup);
+            let american = match source.name.region {
+                Region::Unknown => lineup == Lineup::TurboGrafx,
+                region => region.is_western(),
+            };
             let (mut title, mut order) = (source.name.title.clone(), None);
             if ordered.contains(&source.menu) {
                 if let Some((number, rest)) = order_prefix(&source.name.title) {
@@ -174,9 +178,9 @@ pub fn draft(root: &Path, found: &Found, facts: &Facts, settings: &Settings) -> 
             if let Some(better) = better {
                 notes.push(format!("using {} instead", portable(&found.games[*better].path)));
             }
-            if let Some(fact) = fact.filter(|fact| fact.status != Status::Works) {
-                include &= fact.status == Status::Minor;
-                let effect = match fact.status {
+            if let Some((fact, status)) = fact.map(|fact| (fact, fact.status_of(american))).filter(|(_, status)| *status != Status::Works) {
+                include &= status == Status::Minor;
+                let effect = match status {
                     Status::Fails => "does not work on the console",
                     Status::Partial => "cannot be played properly on the console",
                     _ => "small fault on the console",
@@ -196,11 +200,6 @@ pub fn draft(root: &Path, found: &Found, facts: &Facts, settings: &Settings) -> 
                 title.retain(|c| !unsupported.contains(&c));
                 notes.push("removed characters the menu cannot show".into());
             }
-            let american = match source.name.region {
-                Region::Usa | Region::World | Region::Europe => true,
-                Region::Japan | Region::Other => false,
-                Region::Unknown => lineup == Lineup::TurboGrafx,
-            };
             let released = fact.map_or("", |fact| {
                 let (first, second) = if american { (&fact.america, &fact.japan) } else { (&fact.japan, &fact.america) };
                 if first.is_empty() { second } else { first }

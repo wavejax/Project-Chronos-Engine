@@ -21,8 +21,13 @@ that converter is replaced by [`pcd-core`](../editor/crates/pcd-core/README.md).
   older public `pecd` tool and lets each read the other's result. The tool is
   fetched at a fixed revision for the test and is not redistributed.
 
-No game, BIOS or console data is used or uploaded. Never add such files to a test
-or a workflow artifact.
+- **First use:** takes a made-up console backup and an empty drive to a finished
+  library, through the library, the commands and the guided questions.
+
+No game, BIOS or console data is used or uploaded. The `sample-console-backup`
+artifact, for trying `chronos-bulk` without a console, contains only synthetic
+files and starts nothing on a real one. Never add original files to a test or a
+workflow artifact.
 
 ## Releases
 

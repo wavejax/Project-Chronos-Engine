@@ -13,6 +13,12 @@ pub enum Region {
     Unknown,
 }
 
+impl Region {
+    pub fn is_western(self) -> bool {
+        matches!(self, Self::Usa | Self::World | Self::Europe)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Language {
     /// Released in English, including Japanese releases that are in English.

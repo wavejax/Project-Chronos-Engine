@@ -152,7 +152,7 @@ fn describe_plan(rows: &[Row], skipped: &[(PathBuf, String)]) -> Result<()> {
         println!("Includes {}.", plural(translated, "fan translation"));
     }
     println!("{} have cover art; the others get a title card.", count(&|row| row.include && !row.cover.is_empty()));
-    let broken: Vec<String> = rows.iter().filter(|row| !row.include && row.notes.contains("on the console")).map(|row| format!("{} ({})", row.title, row.notes)).collect();
+    let broken: Vec<String> = rows.iter().filter(|row| !row.include && row.notes.contains("on the console") && !row.notes.contains("instead")).map(|row| format!("{} ({})", row.title, row.notes)).collect();
     list("Left out because they are known not to work (set Include to yes to add them anyway):", &broken, 30);
     let skipped: Vec<String> = skipped.iter().map(|(path, reason)| format!("{}: {reason}", path.display())).collect();
     list("Files that were not used:", &skipped, 15);
