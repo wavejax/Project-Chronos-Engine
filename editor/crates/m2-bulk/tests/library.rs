@@ -251,3 +251,27 @@ fn lists_carry_the_ranks_for_every_sort_button() {
     bench.apply(&rows);
     assert_eq!(ranks("sor_name"), ["Dungeon Explorer", "Bonk's Adventure", "Alien Crush", "Blazing Lazers"]);
 }
+
+#[test]
+fn an_interrupted_run_can_be_repeated() {
+    let bench = collection();
+    let rows = bench.draft(&best());
+    bench.apply(&rows);
+    fs::write(bench.find("Dungeon Explorer").join("sram.bin"), b"my progress").unwrap();
+    let finished = bench.menu("jp");
+    // Stopped after moving games into a new folder, before any list was written.
+    let (shooter, explorer) = (bench.find("R-Type"), bench.find("Dungeon Explorer"));
+    let new = bench.library().join("jp/FOLDER07");
+    fs::create_dir(&new).unwrap();
+    fs::rename(&shooter, new.join("GAME000")).unwrap();
+    fs::rename(&explorer, new.join("GAME001")).unwrap();
+    fs::create_dir(new.join("GAME002")).unwrap(); // Created but not yet written.
+    fs::write(bench.library().join("published/roms/.chronos-unfinished-abc"), b"half a disc").unwrap();
+
+    let report = bench.apply(&rows);
+    assert_eq!((report.added, report.problems.len()), (0, 0), "{:?}", report.problems);
+    assert_eq!(bench.menu("jp"), finished);
+    assert_eq!(fs::read(bench.find("Dungeon Explorer").join("sram.bin")).unwrap(), b"my progress");
+    assert!(!bench.library().join("published/roms/.chronos-unfinished-abc").exists() && !new.exists());
+    assert!(check::library(&bench.library()).unwrap().is_empty());
+}

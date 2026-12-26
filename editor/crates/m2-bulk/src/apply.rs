@@ -136,27 +136,59 @@ fn read_list(directory: &Path) -> Result<Vec<Value>> {
     }
 }
 
-fn read_menu(directory: &Path) -> Result<Vec<Item>> {
-    read_list(directory)?
+/// Directories with this prefix that a list does not mention.
+fn unlisted(directory: &Path, prefix: &str, listed: &[Value]) -> Vec<Value> {
+    let listed: HashSet<String> = listed.iter().filter_map(|item| item["folder"].as_str()).map(str::to_uppercase).collect();
+    let mut names: Vec<String> = fs::read_dir(directory)
         .into_iter()
-        .map(|item| {
-            let name = directory_name(&item)?;
-            if !name.starts_with("FOLDER") {
-                return Ok(Item::Game(Entry::read(directory, &item)?));
-            }
-            let path = directory.join(name);
-            let about: Value = fs::read(path.join("folder.json")).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or(json!({}));
-            let entries = read_list(&path)?.iter().map(|item| Entry::read(&path, item)).collect::<Result<Vec<_>>>()?;
-            Ok(Item::Folder(Shelf {
-                name: about["name"].as_str().unwrap_or("").to_owned(),
-                // The editor drops our note when saving a folder; its games keep theirs.
-                ours: about.get(TAG).is_some() || entries.iter().any(|entry| entry.tag.is_some()),
-                path,
-                item,
-                entries,
-            }))
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with(prefix) && !listed.contains(&name.to_uppercase()))
+        .collect();
+    names.sort();
+    names.into_iter().map(|name| json!({"folder": name})).collect()
+}
+
+fn read_shelf(directory: &Path, item: Value) -> Result<Shelf> {
+    let path = directory.join(directory_name(&item)?);
+    let about: Value = fs::read(path.join("folder.json")).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or(json!({}));
+    let entries: Vec<Entry> = read_items(&path)?
+        .into_iter()
+        .filter_map(|item| match item {
+            Item::Game(entry) => Some(entry),
+            Item::Folder(_) => None,
         })
-        .collect()
+        .collect();
+    Ok(Shelf {
+        name: about["name"].as_str().unwrap_or("").to_owned(),
+        // The editor drops our note when saving a folder; its games keep theirs.
+        ours: about.get(TAG).is_some() || entries.iter().any(|entry| entry.tag.is_some()),
+        path,
+        item,
+        entries,
+    })
+}
+
+/// What a menu or folder holds. A run that was interrupted can leave lists that
+/// are out of date: entries may already have moved, or not be listed yet.
+fn read_items(directory: &Path) -> Result<Vec<Item>> {
+    let listed = read_list(directory)?;
+    let mut items = Vec::new();
+    for item in &listed {
+        let name = directory_name(item)?;
+        if !directory.join(name).is_dir() {
+            continue;
+        }
+        items.push(if name.starts_with("FOLDER") { Item::Folder(read_shelf(directory, item.clone())?) } else { Item::Game(Entry::read(directory, item)?) });
+    }
+    for item in unlisted(directory, "GAME", &listed) {
+        items.extend(Entry::read(directory, &item).ok().filter(|entry| entry.tag.is_some()).map(Item::Game));
+    }
+    for item in unlisted(directory, "FOLDER", &listed) {
+        items.extend(read_shelf(directory, item).ok().filter(|shelf| shelf.ours).map(Item::Folder));
+    }
+    Ok(items)
 }
 
 /// One game in its final place.
@@ -341,7 +373,7 @@ fn lay_out<'a>(library: &Path, rows: &'a [Row], menus: &[Menu], roms: &HashMap<u
     for menu in menus {
         let path = library.join(menu.lineup.directory());
         let (mut others, mut ours) = (Vec::new(), Vec::new());
-        for item in read_menu(&path)? {
+        for item in read_items(&path)? {
             match item {
                 Item::Game(entry) if entry.tag.is_some() => tagged.push(entry),
                 Item::Folder(mut shelf) if shelf.ours => {
@@ -792,6 +824,10 @@ fn remove(library: &Path, entry: &Entry, pool: &mut Pool) -> Result<()> {
     }
 }
 
+fn holds_files(directory: &Path) -> bool {
+    fs::read_dir(directory).into_iter().flatten().flatten().any(|entry| !entry.path().is_dir() || holds_files(&entry.path()))
+}
+
 /// Delete folders of ours that are no longer in a menu and hold no games.
 fn remove_empty_folders(library: &Path, targets: &[TargetMenu<'_>]) -> Result<()> {
     for menu in targets {
@@ -804,7 +840,8 @@ fn remove_empty_folders(library: &Path, targets: &[TargetMenu<'_>]) -> Result<()
             }
             let about: Option<Value> = fs::read(entry.path().join("folder.json")).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
             let holds_games = fs::read_dir(entry.path())?.flatten().any(|inside| inside.path().join("game.json").exists());
-            if about.is_some_and(|about| about.get(TAG).is_some()) && !holds_games {
+            let ours = about.is_some_and(|about| about.get(TAG).is_some());
+            if (ours && !holds_games) || !holds_files(&entry.path()) {
                 fs::remove_dir_all(entry.path())?;
             }
         }

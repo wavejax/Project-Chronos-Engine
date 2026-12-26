@@ -40,8 +40,8 @@ jobs:
           workspaces: editor
       - run: npm ci
       - name: Test the application
-        run: cargo test --release -p pce-game-editor
-      - run: npm run build -- --ci --bundles nsis
+        run: cargo test --locked --release -p pce-game-editor
+      - run: npm run build -- --ci --bundles nsis -- --locked
       - name: Install and start it
         shell: pwsh
         run: ./tests/windows-smoke.ps1 -Installer (Get-Item target/release/bundle/nsis/*-setup.exe).FullName
