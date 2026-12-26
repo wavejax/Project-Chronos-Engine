@@ -8,8 +8,11 @@
   to fit the console's limits, and converts discs in parallel. Later runs update
   the library in place and keep save data and changes made in the editor. See
   [importing a whole collection](docs/BULK-IMPORT.md).
+- Check that a finished drive meets the conditions of the console's startup script,
+  which otherwise starts without the drive and without a message.
 - Replace the private CD converter with `pcd-core`, an independent implementation,
-  so that the editor and all tools build from public sources.
+  so that the editor and all tools build from public sources. Discs can also be
+  imported from CHD images.
 - Add public builds of the Windows programs, a library test covering every listed
   game with the console's own catalogue reader, and a CD interoperability test.
 
