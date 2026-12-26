@@ -1,0 +1,55 @@
+name: Library tools
+
+# Builds and tests everything needed to prepare a USB library. Unlike the
+# upstream project's native build, this needs no access to a private repository.
+on:
+  push:
+    branches: [main, bulk-import]
+    paths:
+      - 'editor/**'
+      - 'console-mod/**'
+      - '.github/workflows/library-tools.yml'
+  pull_request:
+    paths:
+      - 'editor/**'
+      - 'console-mod/**'
+      - '.github/workflows/library-tools.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: library-tools-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  # The bundled Opus sources predate CMake 4.
+  CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+
+jobs:
+  test:
+    name: Test on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: editor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: editor
+      - name: Test the library crates
+        run: cargo test --no-fail-fast -p pcd-core -p m2-mzs -p m2-psb -p m2-publish -p m2-import
+      - uses: actions/upload-artifact@v4
+        if: matrix.os == 'ubuntu-latest' && always()
+        with:
+          name: lockfile
+          path: editor/Cargo.lock

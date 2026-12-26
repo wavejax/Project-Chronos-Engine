@@ -1,0 +1,14 @@
+[package]
+name = "pcd-core"
+version = "0.2.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Independent reader and writer for the PC Engine Mini CD archive (.pcd)"
+
+[dependencies]
+anyhow = "1"
+lz4 = "1.28"
+opus = "0.3"
+
+[dev-dependencies]
+tempfile = "3"
