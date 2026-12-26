@@ -166,3 +166,12 @@ fn commands_work_without_questions_and_report_mistakes() {
     let (worked, said) = run(&[text("biuld")], "");
     assert!(!worked && said.contains("biuld"), "{said}");
 }
+
+/// For trying the program by hand without a console.
+#[test]
+#[ignore = "only writes a made-up console backup to the new folder CHRONOS_SAMPLE"]
+fn write_a_sample_backup() {
+    let target = std::env::var_os("CHRONOS_SAMPLE").expect("CHRONOS_SAMPLE is not set");
+    let bench = Bench::blank();
+    fs::rename(bench.console_backup("40"), target).unwrap();
+}

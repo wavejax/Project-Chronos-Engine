@@ -68,6 +68,15 @@ jobs:
           cc -O2 -Wall -Iconsole-mod/hook-src console-mod/hook-src/tests/read_library.c -o read_library
           ./read_library usb/library
           du -sh usb/library
+      - name: Save a made-up console backup for trying the program by hand
+        working-directory: editor
+        env:
+          CHRONOS_SAMPLE: ${{ github.workspace }}/BACKUP
+        run: cargo test --locked --release -p m2-bulk --test first_use -- --ignored
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sample-console-backup
+          path: BACKUP
 
   windows-program:
     name: Windows program

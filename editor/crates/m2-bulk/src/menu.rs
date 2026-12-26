@@ -5,7 +5,7 @@ use crate::{
     plan::{folder_order, Lineup, Row},
 };
 use anyhow::{ensure, Result};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub const MENU_LIMIT: usize = 50;
 pub const FOLDER_LIMIT: usize = 49;
@@ -103,21 +103,34 @@ pub fn arrange(rows: &[Row], limit: usize) -> Result<Vec<Menu>> {
         .collect()
 }
 
+/// A number in front of a folder's name only orders it.
+fn shown(planned: &str) -> &str {
+    order_prefix(planned).map_or(planned, |(_, name)| name)
+}
+
 type Split = fn(&str, Vec<usize>, &[Row], usize) -> Vec<(String, Vec<usize>)>;
 
 fn arrange_menu(rows: &[Row], lineup: Lineup, limit: usize, split: Split) -> Result<Menu> {
-    let mut planned: BTreeMap<(u32, String, String), Vec<usize>> = BTreeMap::new();
+    let included = || rows.iter().enumerate().filter(move |(_, row)| row.include && row.lineup == lineup);
+    // "Shooters" typed into the plan means the folder "1. Shooters" if there is one.
+    let mut known: HashMap<String, (u32, String, String)> = HashMap::new();
+    for name in included().flat_map(|(_, row)| &row.folders) {
+        let (number, sorted) = folder_order(name);
+        let place = (number, sorted, name.clone());
+        let first = known.entry(shown(name).to_lowercase()).or_insert_with(|| place.clone());
+        if place < *first {
+            *first = place;
+        }
+    }
+    let mut planned: BTreeMap<&(u32, String, String), Vec<usize>> = BTreeMap::new();
     let mut loose = Vec::new();
-    for (index, row) in rows.iter().enumerate().filter(|(_, row)| row.include && row.lineup == lineup) {
+    for (index, row) in included() {
         if row.folders.is_empty() {
             loose.push(index);
         }
-        let mut names: Vec<&String> = row.folders.iter().collect();
-        names.sort();
-        names.dedup();
-        for name in names {
-            let (number, sorted) = folder_order(name);
-            planned.entry((number, sorted, name.clone())).or_default().push(index);
+        let places: BTreeSet<_> = row.folders.iter().map(|name| &known[&shown(name).to_lowercase()]).collect();
+        for place in places {
+            planned.entry(place).or_default().push(index);
         }
     }
     let in_order = |games: &mut Vec<usize>| {
@@ -127,8 +140,7 @@ fn arrange_menu(rows: &[Row], lineup: Lineup, limit: usize, split: Split) -> Res
     let mut folders = Vec::new();
     for ((_, _, name), mut games) in planned {
         in_order(&mut games);
-        let shown = order_prefix(&name).map_or(name.as_str(), |(_, rest)| rest);
-        folders.extend(split(shown, games, rows, limit).into_iter().map(|(shown, games)| Folder { name: shown, planned: name.clone(), games }));
+        folders.extend(split(shown(name), games, rows, limit).into_iter().map(|(shown, games)| Folder { name: shown, planned: name.clone(), games }));
     }
     ensure!(
         folders.len() + loose.len() <= MENU_LIMIT,
@@ -179,6 +191,14 @@ mod tests {
         let menu = &arrange(&rows, 49).unwrap()[0];
         assert_eq!(menu.folders.iter().map(|folder| folder.name.as_str()).collect::<Vec<_>>(), ["First", "Later", "Last"]);
         assert_eq!(menu.folders[1].games, [1, 0, 3]); // The article is ignored.
+    }
+
+    #[test]
+    fn a_folder_is_found_without_its_number_or_capitals() {
+        let rows = vec![row("A", &["1. Favourites"]), row("B", &["favourites"]), row("C", &["2. Shooters", "Favourites", "1. Favourites"])];
+        let menu = &arrange(&rows, 49).unwrap()[0];
+        let folders: Vec<_> = menu.folders.iter().map(|folder| (folder.name.as_str(), folder.planned.as_str(), folder.games.len())).collect();
+        assert_eq!(folders, [("Favourites", "1. Favourites", 3), ("Shooters", "2. Shooters", 1)]);
     }
 
     #[test]
