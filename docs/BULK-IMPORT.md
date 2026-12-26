@@ -50,8 +50,11 @@ for the older hack no longer work. To go back, enter recovery mode again and cho
 **5** and **7** in `setup.bat`, which restore partitions 6 and 7 from the `BACKUP`
 folder beside it.
 
-These startup files are an alpha version. Their author has tested them on the
-Japanese PC Engine Mini only. See [console partitions](../editor/docs/console-partitions.md).
+These startup files are an alpha version, copied from the author's own Japanese PC
+Engine Mini. At their release they had not been installed on a second console, and
+other models have not been tried. Recovery mode is built into the console's chip and
+does not depend on them, so the backup can be put back. See
+[console partitions](../editor/docs/console-partitions.md).
 
 ## Arrange your games
 
