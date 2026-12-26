@@ -7,6 +7,7 @@ description = "Independent reader and writer for the PC Engine Mini CD archive (
 
 [dependencies]
 anyhow = "1"
+chd = "0.4"
 lz4 = "1.28"
 opus = "0.3"
 

@@ -115,6 +115,10 @@ fn identify(path: &Path, known: &BTreeMap<String, String>) -> Result<Identity> {
     if let Some(key) = stamp.as_ref().and_then(|stamp| known.get(stamp)) {
         return Ok(Identity { key: key.clone(), format, stamp });
     }
+    if format == Format::Chd {
+        // The file already contains a checksum of the whole disc.
+        return Ok(Identity { key: format!("chd-{}", pcd_core::chd_checksum(path)?), format, stamp });
+    }
     let mut hash = Sha1::new();
     let kind = if let Some(sheet) = &sheet {
         for track in &sheet.tracks {
@@ -216,7 +220,22 @@ impl Pool {
     pub(crate) fn add(&mut self, wanted: &[Wanted], bios: Option<&BiosConfig>, audio_bitrate: i32, progress: Progress<'_>) -> Result<Vec<Result<(String, String)>>> {
         progress(Event::Step("Checking which games are already in the library"));
         let known = std::mem::take(&mut self.record.sources);
-        let identified: Vec<Result<Identity>> = wanted.par_iter().map(|wanted| identify(&wanted.path, &known)).collect();
+        let is_card = |wanted: &Wanted| !matches!(wanted.path.extension().and_then(|e| e.to_str()).map(str::to_lowercase).as_deref(), Some("cue" | "chd" | "pcd"));
+        let cards: Vec<Option<Result<Identity>>> = wanted.par_iter().map(|wanted| is_card(wanted).then(|| identify(&wanted.path, &known))).collect();
+        // Discs are read one at a time: a hard disk slows down badly when several
+        // large files are read at once.
+        let (discs, mut read) = (cards.iter().filter(|card| card.is_none()).count(), 0);
+        let identified: Vec<Result<Identity>> = wanted
+            .iter()
+            .zip(cards)
+            .map(|(wanted, card)| {
+                card.unwrap_or_else(|| {
+                    read += 1;
+                    progress(Event::Game { done: read, total: discs, title: &wanted.title, doing: "Read" });
+                    identify(&wanted.path, &known)
+                })
+            })
+            .collect();
         self.record.sources = known;
         for found in identified.iter().flatten() {
             if let Some(stamp) = &found.stamp {
@@ -232,7 +251,7 @@ impl Pool {
             .collect();
 
         let cache = tempfile::tempdir()?;
-        let found = if bios.is_none() && new.iter().any(|(_, _, format)| **format == Format::Cue) {
+        let found = if bios.is_none() && new.iter().any(|(_, _, format)| format.is_converted()) {
             self.find_bios(wanted, cache.path())
         } else {
             None
@@ -259,14 +278,14 @@ impl Pool {
                     // Saved often so a long run can be resumed, but not after
                     // every small card: each save waits for the USB drive.
                     let mut saved = saved.lock().unwrap();
-                    if **format == Format::Cue || saved.elapsed().as_secs() >= 2 {
+                    if format.is_converted() || saved.elapsed().as_secs() >= 2 {
                         *saved = std::time::Instant::now();
                         m2_publish::save_format::atomic_write(&library.join(RECORD), &serde_json::to_vec_pretty(&*record)?).map_err(anyhow::Error::msg)?;
                     }
                     Ok(())
                 })();
                 let done = done.fetch_add(1, Ordering::Relaxed) + 1;
-                let doing = if **format == Format::Cue { "Converted" } else { "Added" };
+                let doing = if format.is_converted() { "Converted" } else { "Added" };
                 progress(Event::Game { done, total, title: &game.title, doing: if result.is_ok() { doing } else { "Could not add" } });
                 result.err().map(|error| ((*key).clone(), error))
             })
@@ -301,7 +320,7 @@ fn reserve(names: &Mutex<HashSet<String>>, base: &str, extension: &str, stored_e
 fn store(game: &Wanted, format: &Format, pool: &Path, names: &Mutex<HashSet<String>>, bios: Option<&BiosConfig>, audio_bitrate: i32) -> Result<String> {
     let base = file_name(&game.title, &game.region);
     match format {
-        Format::Cue => {
+        Format::Cue | Format::Chd => {
             let bios = bios.context(
                 "CD games need the System Card files from your own console. Run again with the console backup folder",
             )?;

@@ -46,9 +46,8 @@ My games/
 - **Cards:** `.pce`, `.sgx`, packed `.pce.m`, or a ZIP file with one card in it.
   Copier headers and reversed American dumps are corrected on the way in; your
   own files are never changed.
-- **CDs:** `.cue` with its `.bin`, `.iso` or `.wav` tracks, or `.pcd`. Extract
-  7z and RAR archives first, and turn CHD files into CUE/BIN with
-  `chdman extractcd`.
+- **CDs:** `.cue` with its `.bin`, `.iso` or `.wav` tracks, `.chd`, or `.pcd`.
+  Extract 7z and RAR archives first.
 - **Titles** are the file names without the notes in brackets. `(USA)`,
   `(Japan)`, `[T-En by ...]` and similar notes are used but not shown. A leading
   article is put back, so "Legendary Axe, The" becomes "The Legendary Axe".
@@ -97,18 +96,21 @@ questions. It pauses after writing the plan so you can edit it.
 | Include | `yes` or `no` |
 | Menu | `PC Engine` or `TurboGrafx-16` |
 | Folder | Menu folder; empty for the main menu. `Shooters; Favourites` puts a game in both, each with its own saves |
-| Order | Optional position in the folder. Games without one follow alphabetically |
+| Order | Optional position in the folder, for both the date and name views. Games without one follow |
 | Title, Japanese title | Shown when the console is set to English or Japanese |
 | Type | `HuCard`, `SuperGrafx`, `CD-ROM2`, `Super CD-ROM2` or `Arcade CD-ROM2` |
-| Players, Genre, Released | Used by the console's sort button |
+| Players | Shown on the game's card |
+| Genre, Released | Used for sorting. The console starts with release date; its sort icon switches to name and genre |
 | Region | `us` or `jp`: the machine the game believes it runs on |
 | Case | `black`, `white`, `wide` or `SuperGrafx` |
 | Cover | Picture file; empty for a title card |
 | Notes | Why a game is switched off, corrections made, known faults |
 | File | Which file the row is about. Leave it as it is |
 
-Save it as CSV, in place, and close the spreadsheet before building. Making a new
-plan replaces the file, so copy your edited plan if you want to compare them.
+Save it as CSV, in place, and close the spreadsheet before building. After adding
+games, make the plan again: new games get rows and your changes are kept.
+`--fresh` starts over instead. The last column, Suggested, records what the program
+proposed so that it can tell your choices from its own.
 
 ### Games known not to work
 

@@ -6,6 +6,7 @@ Only generated tones and counting patterns are used.
 """
 import math
 import pathlib
+import shutil
 import struct
 import subprocess
 import sys
@@ -48,6 +49,25 @@ def main():
         subprocess.run([program, "create", work / "disc.cue", mine, *cards], check=True)
         subprocess.run(["dotnet", "run", "--project", here, "-c", "Release", f"-p:PecdDir={pecd}", "--",
                         work / "disc.cue", mine, theirs, *cards], check=True)
+        # The same disc as a CHD image, from the real chdman, must give the
+        # same archive byte for byte. The second disc declares its pregaps in
+        # the sheet instead of storing them.
+        (work / "a.bin").write_bytes(music[0])
+        (work / "b.iso").write_bytes(first)
+        (work / "c.bin").write_bytes(music[1])
+        (work / "split.cue").write_text(
+            'FILE "a.bin" BINARY\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n'
+            'FILE "b.iso" BINARY\n  TRACK 02 MODE1/2048\n    PREGAP 00:03:00\n    INDEX 01 00:00:00\n'
+            'FILE "c.bin" BINARY\n  TRACK 03 AUDIO\n    PREGAP 00:02:00\n    INDEX 01 00:00:00\n')
+        for disc_name in ("disc", "split") if shutil.which("chdman") else ():
+            subprocess.run(["chdman", "createcd", "-i", work / f"{disc_name}.cue", "-o", work / f"{disc_name}.chd"],
+                           check=True, stdout=subprocess.DEVNULL)
+            for kind in ("cue", "chd"):
+                subprocess.run([program, "create", work / f"{disc_name}.{kind}", work / f"{disc_name}-{kind}.pcd", *cards],
+                               check=True, stderr=subprocess.DEVNULL)
+            same = (work / f"{disc_name}-cue.pcd").read_bytes() == (work / f"{disc_name}-chd.pcd").read_bytes()
+            assert same, f"{disc_name}: the CHD image gives a different archive"
+            print(f"same      archive from {disc_name}.cue and {disc_name}.chd")
         # And the other way round: read the older converter's archive here.
         subprocess.run([program, "extract", theirs, work / "back"], check=True)
         back = (work / "back" / "theirs.bin").read_bytes()

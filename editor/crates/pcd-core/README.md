@@ -1,8 +1,8 @@
 # pcd-core
 
 Reads and writes `.pcd`, the CD image format the PC Engine Mini / CoreGrafx Mini /
-TurboGrafx-16 Mini engine loads. It converts a CUE sheet and its tracks into one
-archive and reads the two System Card images back out of an existing archive.
+TurboGrafx-16 Mini engine loads. It converts a CUE sheet and its tracks, or a CHD
+image, into one archive and reads the two System Card images back out of an existing archive.
 
 ## Where this implementation comes from
 
@@ -14,7 +14,8 @@ patterns) and studying the resulting bytes. No game, BIOS or console data was us
 
 `tests/roundtrip.rs` covers this crate on its own. The `Interoperability` job in
 CI also converts synthetic discs with both this crate and the public `pecd` tool,
-then has each one read the other's output.
+then has each one read the other's output. It checks CHD images made by the
+real `chdman` as well: they must give the same archive as the CUE sheet.
 
 ## Layout
 
@@ -23,7 +24,7 @@ All integers are little endian.
 | Offset | Content |
 |---|---|
 | 0 | `u32` zero, then the ASCII tag `PECD` |
-| 8 | Sections: 4-byte tag, `u32` length, payload |
+| 8 | Sections: 4-byte tag, `u32` length, payload. A tag of four zero bytes ends the list |
 | after the sections | Data chunks, then audio chunks |
 
 | Section | Payload |

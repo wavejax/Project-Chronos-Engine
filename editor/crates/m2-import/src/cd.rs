@@ -161,13 +161,13 @@ pub fn import_rom(
         .to_ascii_lowercase()
         .ends_with(".pce.m") || name.to_string_lossy().to_ascii_lowercase().ends_with(".sgx.m");
     ensure!(
-        packed_hucard || ["cue", "pcd", "pce", "sgx", "bin"].contains(&extension.as_str()),
+        packed_hucard || ["cue", "chd", "pcd", "pce", "sgx", "bin"].contains(&extension.as_str()),
         "Unsupported ROM format: {extension}"
     );
     if extension == "bin" {
         bail!("For a CD game, select the .cue file describing all tracks, or an existing .pcd. Rename a raw HuCard ROM to .pce before importing it.");
     }
-    let converted = extension == "cue";
+    let converted = extension == "cue" || extension == "chd";
     let cd = converted || extension == "pcd";
     if packed_hucard {
         // Inspect only the container header; preserve the encrypted payload.
@@ -190,8 +190,13 @@ pub fn import_rom(
         let status = bios_status(bios);
         ensure!(status.ready, "{}", status.message);
         // Fail with the missing track's filename before creating output files.
-        let cue = pcd_core::cue::CueSheet::parse_file(source).context("Invalid CUE sheet")?;
-        for file in cue.files {
+        let files = if extension == "cue" {
+            pcd_core::cue::CueSheet::parse_file(source).context("Invalid CUE sheet")?.files
+        } else {
+            pcd_core::chd_checksum(source).context("Invalid CHD image")?;
+            Vec::new()
+        };
+        for file in files {
             let track = source.parent().unwrap().join(&file.filename);
             ensure!(
                 track.is_file(),

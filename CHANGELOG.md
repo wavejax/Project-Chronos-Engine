@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Add `chronos-bulk`, which builds or updates a complete USB library from a folder
+  of games. It recognises regional titles, English releases and fan translations,
+  matches covers, writes a plan that can be edited in a spreadsheet, splits folders
+  to fit the console's limits, and converts discs in parallel. Later runs update
+  the library in place and keep save data and changes made in the editor. See
+  [importing a whole collection](docs/BULK-IMPORT.md).
+- Replace the private CD converter with `pcd-core`, an independent implementation,
+  so that the editor and all tools build from public sources.
+- Add public builds of the Windows programs, a library test covering every listed
+  game with the console's own catalogue reader, and a CD interoperability test.
+
 ## 2.0.0-alpha.3 (2026-10-25)
 
 - Serialize game/folder deletion with pending saves and update the directory

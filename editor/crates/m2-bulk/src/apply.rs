@@ -178,7 +178,6 @@ struct TargetFolder<'a> {
     games: Vec<Target<'a>>,
     /// Entries this run does not manage.
     others: Vec<Entry>,
-    exists: bool,
 }
 
 struct TargetMenu<'a> {
@@ -365,13 +364,13 @@ fn lay_out<'a>(library: &Path, rows: &'a [Row], menus: &[Menu], roms: &HashMap<u
             target.folders.push(match shelf {
                 Some(shelf) => TargetFolder {
                     path: shelf.path, item: shelf.item, name: folder.name.clone(), planned: folder.planned.clone(),
-                    games: Vec::new(), others: shelf.entries, exists: true,
+                    games: Vec::new(), others: shelf.entries,
                 },
                 None => {
                     let path = names.next(&target.path, "FOLDER", 2);
                     TargetFolder {
                         item: json!({"folder": path.file_name().unwrap().to_string_lossy()}),
-                        path, name: folder.name.clone(), planned: folder.planned.clone(), games: Vec::new(), others: Vec::new(), exists: false,
+                        path, name: folder.name.clone(), planned: folder.planned.clone(), games: Vec::new(), others: Vec::new(),
                     }
                 }
             });

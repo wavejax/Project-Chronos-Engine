@@ -4,7 +4,7 @@ use crate::{
     cipher,
     disc::{Disc, CD_RATE},
     resample::{Resampler, AFTER, BEFORE},
-    ARCH, BIOS_SIZE, MAGIC, OPUS_RATE, PACKETS_PER_CHUNK, PACKET_SAMPLES, SECTORS_PER_DATA_CHUNK, SECTORS_PER_SECOND,
+    ARCH, BIOS_SIZE, END_OF_SECTIONS, MAGIC, OPUS_RATE, PACKETS_PER_CHUNK, PACKET_SAMPLES, SECTORS_PER_DATA_CHUNK, SECTORS_PER_SECOND,
     SILENT_PACKET,
 };
 use anyhow::{ensure, Context, Result};
@@ -26,7 +26,7 @@ pub enum LzLevel {
 }
 
 pub struct CreateOptions<'a> {
-    /// Exactly one sheet: multi-disc archives are not supported.
+    /// Exactly one CUE sheet or CHD image: multi-disc archives are not supported.
     pub cue_paths: &'a [PathBuf],
     pub out_path: &'a Path,
     /// Super System Card image.
@@ -105,6 +105,7 @@ impl Header<'_> {
             let stored = payload.len();
             section(&mut out, tag, &scrambled(payload, stored));
         }
+        out.extend_from_slice(&END_OF_SECTIONS);
         out
     }
 }

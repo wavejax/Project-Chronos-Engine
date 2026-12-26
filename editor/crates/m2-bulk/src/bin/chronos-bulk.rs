@@ -25,8 +25,9 @@ everything. For scripts:
 
   chronos-bulk plan GAMES [--covers FOLDER]... [--best-version]
                           [--prefer english,translated,japanese]
-                          [--menu pce|tg16] [--out PLAN.CSV]
-      Look through a games folder and write a plan you can edit.
+                          [--menu pce|tg16] [--out PLAN.CSV] [--fresh]
+      Look through a games folder and write a plan you can edit. An existing
+      plan is brought up to date and keeps your changes, unless --fresh is given.
 
   chronos-bulk build PLAN.CSV --usb DRIVE [--backup CONSOLE_BACKUP]
                           [--built-in-games] [--games FOLDER]
@@ -113,14 +114,17 @@ impl Screen {
     }
 }
 
-fn make_plan(games: &Path, settings: &Settings, out: &Path) -> Result<Vec<Row>> {
+fn make_plan(games: &Path, settings: &Settings, out: &Path, fresh: bool) -> Result<()> {
     println!("Looking through {} ...", games.display());
     let facts = Facts::bundled();
     let found = scan::scan(games, facts)?;
-    let rows = plan::draft(games, &found, facts, settings)?;
+    let mut rows = plan::draft(games, &found, facts, settings)?;
+    if out.exists() && !fresh {
+        println!("Updating the existing plan; your changes to it are kept.");
+        rows = plan::merge(plan::read(out)?, rows);
+    }
     plan::write(out, &rows)?;
-    describe_plan(&rows, &found.skipped)?;
-    Ok(rows)
+    describe_plan(&rows, &found.skipped)
 }
 
 fn list(title: &str, lines: &[String], most: usize) {
@@ -182,7 +186,7 @@ fn needs_system_cards(plan: &Path, usb: &Path) -> Result<bool> {
     let rows = plan::read(plan)?;
     let stored = std::fs::read_dir(usb.join("library/published/roms")).into_iter().flatten().flatten();
     let available = stored.map(|entry| entry.file_name().to_string_lossy().into_owned()).chain(rows.iter().map(|row| row.file.clone())).any(|name| is(&name, ".pcd"));
-    Ok(!available && rows.iter().any(|row| row.include && is(&row.file, ".cue")))
+    Ok(!available && rows.iter().any(|row| row.include && (is(&row.file, ".cue") || is(&row.file, ".chd"))))
 }
 
 fn build(build: &Build) -> Result<Report> {
@@ -277,8 +281,8 @@ fn guided(games: Option<PathBuf>) -> Result<()> {
         None => ask_folder("Where are your games?")?,
     };
     let file = games.join(PLAN);
-    let keep = file.exists() && yes("There is already a plan in that folder. Use it as it is?", true)?;
-    if !keep {
+    let update = !file.exists() || yes("There is already a plan in that folder. Bring it up to date with your games? Changes you made to it are kept.", true)?;
+    if update {
         let mut settings = Settings::default();
         let covers = ask("Where are your cover pictures? Press Enter if they are with the games, or if you have none.")?;
         if !covers.is_empty() {
@@ -289,7 +293,7 @@ fn guided(games: Option<PathBuf>) -> Result<()> {
         if settings.best_version_only && yes("Would you rather have fan translations before official English versions?", false)? {
             settings.preference = "translated,english,japanese".parse()?;
         }
-        make_plan(&games, &settings, &file)?;
+        make_plan(&games, &settings, &file, false)?;
     }
     println!("\nYour plan is {}\nOpen it in Excel or another spreadsheet to change titles, folders, covers or what to include. Save it as CSV and close it.", file.display());
     ask("Press Enter when the plan is ready.")?;
@@ -333,11 +337,12 @@ fn run(mut arguments: Arguments) -> Result<()> {
             if let Some(menu) = arguments.value("--menu")? {
                 settings.default_lineup = Lineup::from_label(&menu).with_context(|| format!("Unknown menu '{menu}'; use pce or tg16"))?;
             }
+            let fresh = arguments.flag("--fresh");
             let out = arguments.value("--out")?.map(|out| path(&out));
             let games = arguments.position("games folder")?;
             arguments.done()?;
             let out = out.unwrap_or_else(|| games.join(PLAN));
-            make_plan(&games, &settings, &out)?;
+            make_plan(&games, &settings, &out, fresh)?;
             println!("\nPlan saved to {}", out.display());
             Ok(())
         }
@@ -385,6 +390,9 @@ fn run(mut arguments: Arguments) -> Result<()> {
 }
 
 fn main() {
+    // Converting a collection takes a while; leave the computer usable meanwhile.
+    let threads = std::thread::available_parallelism().map_or(1, |count| count.get().saturating_sub(1).max(1));
+    let _ = rayon::ThreadPoolBuilder::new().num_threads(threads).build_global();
     let words: Vec<String> = std::env::args().skip(1).collect();
     let commands = HashSet::from(["plan", "build", "check"]);
     let interactive = words.first().map_or(true, |word| !commands.contains(word.as_str()) && !word.starts_with('-'));

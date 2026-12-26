@@ -23,7 +23,18 @@ pub enum Format {
     /// Name of the ROM inside a ZIP file.
     ZippedHuCard(String),
     Cue,
+    Chd,
     Pcd,
+}
+
+impl Format {
+    pub fn is_cd(&self) -> bool {
+        matches!(self, Format::Pcd) || self.is_converted()
+    }
+    /// Whether it has to be converted into the console's own CD format.
+    pub fn is_converted(&self) -> bool {
+        matches!(self, Format::Cue | Format::Chd)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -44,7 +55,7 @@ pub struct Source {
 
 impl Source {
     pub fn is_cd(&self) -> bool {
-        matches!(self.format, Format::Cue | Format::Pcd)
+        self.format.is_cd()
     }
     /// File name without its extension.
     pub fn stem(&self) -> String {
@@ -97,6 +108,7 @@ pub(crate) fn format_of(path: &Path) -> Result<Format> {
         "m" if lower.ends_with(".pce.m") || lower.ends_with(".sgx.m") => Format::PackedHuCard,
         "pcd" => Format::Pcd,
         "cue" => Format::Cue,
+        "chd" => Format::Chd,
         "zip" => Format::ZippedHuCard(zipped_hucard(path)?.context("The ZIP file does not contain exactly one HuCard")?),
         _ => anyhow::bail!("Not a supported game file: {}", path.display()),
     })
@@ -127,7 +139,7 @@ pub fn read_hucard(path: &Path, format: &Format) -> Result<hucard::HuCard> {
             archive.by_name(inner)?.take(16 * 1024 * 1024).read_to_end(&mut bytes)?;
             bytes
         }
-        Format::Cue | Format::Pcd => anyhow::bail!("not a HuCard"),
+        Format::Cue | Format::Chd | Format::Pcd => anyhow::bail!("not a HuCard"),
     };
     hucard::clean(bytes)
 }
@@ -169,7 +181,7 @@ impl Directory {
     }
 
     fn has_games(&self) -> bool {
-        self.files.iter().any(|file| matches!(extension(file).as_str(), "pce" | "sgx" | "m" | "cue" | "pcd" | "zip"))
+        self.files.iter().any(|file| matches!(extension(file).as_str(), "pce" | "sgx" | "m" | "cue" | "chd" | "pcd" | "zip"))
             || self.children.iter().any(Directory::has_games)
     }
 }
@@ -219,7 +231,10 @@ fn visit(root: &Path, directory: &Directory, facts: &Facts, found: &mut Found) {
                 Err(error) => found.skipped.push((file.clone(), format!("{error:#}"))),
             },
             "7z" | "rar" => found.skipped.push((file.clone(), "extract it first".into())),
-            "chd" => found.skipped.push((file.clone(), "convert it to CUE/BIN first (chdman extractcd)".into())),
+            "chd" => match pcd_core::chd_checksum(&absolute) {
+                Ok(_) => games.push((file.clone(), Format::Chd)),
+                Err(error) => found.skipped.push((file.clone(), format!("{error:#}"))),
+            },
             "ccd" | "img" | "mds" | "mdf" | "nrg" => found.skipped.push((file.clone(), "save it as CUE/BIN first".into())),
             "ips" | "bps" | "ppf" | "xdelta" | "ups" => found.skipped.push((file.clone(), "this is a patch; apply it to the game first".into())),
             "bin" | "iso" => leftovers.push((file.clone(), "no CUE file mentions it")),
@@ -253,7 +268,7 @@ fn visit(root: &Path, directory: &Directory, facts: &Facts, found: &mut Found) {
                 name.faults = folder.faults;
             }
         }
-        let is_cd = matches!(format, Format::Cue | Format::Pcd);
+        let is_cd = format.is_cd();
         let mut fact = facts.find(is_cd, &name.title);
         let mut changes = Vec::new();
         if !is_cd {

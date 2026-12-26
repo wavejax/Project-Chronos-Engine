@@ -1782,7 +1782,7 @@ async function pickRomFile() {
         const file = await dialogOpen({
             title: 'Select ROM file',
             // Native dialogs filter the final extension; import_rom validates .pce.m.
-            filters: [{ name: 'Games (PCE, PCE.M, SGX, CUE, PCD)', extensions: ['pce', 'PCE', 'm', 'M', 'sgx', 'SGX', 'pcd', 'PCD', 'cue', 'CUE'] }]
+            filters: [{ name: 'Games (PCE, PCE.M, SGX, CUE, CHD, PCD)', extensions: ['pce', 'PCE', 'm', 'M', 'sgx', 'SGX', 'pcd', 'PCD', 'cue', 'CUE', 'chd', 'CHD'] }]
         });
         if (!file) return;
         await importRomFile(file, 'rom.rom', document.getElementById('f-rom'));

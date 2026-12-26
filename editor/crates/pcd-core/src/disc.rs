@@ -2,6 +2,7 @@
 //! CUE sheet names.
 use crate::{
     archive::{DiscInfo, TrackInfo},
+    chd_image,
     cue::{CueFile, CueSheet, FileKind, Position, TrackMode},
     DATA_SECTOR, RAW_SECTOR,
 };
@@ -15,10 +16,14 @@ use std::{
 pub(crate) const CD_RATE: usize = 44_100;
 const SAMPLES_PER_SECTOR: i64 = (RAW_SECTOR / 4) as i64;
 
+enum Backing {
+    /// Sector data within a BIN, ISO or WAV file.
+    File { file: File, start: u64, length: u64 },
+    Chd(Box<chd_image::Image>),
+}
+
 struct Source {
-    file: File,
-    start: u64,
-    length: u64,
+    backing: Backing,
     big_endian: bool,
     /// First sector, byte offset and sector size of each run in this file.
     runs: Vec<(u32, u64, u64)>,
@@ -31,7 +36,9 @@ struct Segment {
     sectors: u32,
     source: usize,
     offset: u64,
-    mode: TrackMode,
+    /// Bytes from one sector to the next, and to the user data within one.
+    stride: u64,
+    skip: usize,
 }
 
 pub(crate) struct Disc {
@@ -114,7 +121,7 @@ fn open(directory: &Path, entry: &CueFile, sheet: &CueSheet, index: usize) -> Re
         entry.filename
     );
     let sectors = first + u32::try_from(tail.div_ceil(size)).context("Track file is too large")?;
-    Ok(Source { file, start, length, big_endian: entry.kind == FileKind::Motorola, runs, sectors })
+    Ok(Source { backing: Backing::File { file, start, length }, big_endian: entry.kind == FileKind::Motorola, runs, sectors })
 }
 
 impl Source {
@@ -125,16 +132,61 @@ impl Source {
 
     /// Bytes past the end of the file read as zero.
     fn read(&mut self, offset: u64, bytes: &mut [u8]) -> Result<()> {
-        let available = self.length.saturating_sub(offset).min(bytes.len() as u64) as usize;
-        self.file.seek(SeekFrom::Start(self.start + offset))?;
-        self.file.read_exact(&mut bytes[..available])?;
+        let (file, start, length) = match &mut self.backing {
+            Backing::File { file, start, length } => (file, *start, *length),
+            Backing::Chd(image) => return image.read(offset, bytes),
+        };
+        let available = length.saturating_sub(offset).min(bytes.len() as u64) as usize;
+        file.seek(SeekFrom::Start(start + offset))?;
+        file.read_exact(&mut bytes[..available])?;
         bytes[available..].fill(0);
         Ok(())
     }
 }
 
 impl Disc {
-    pub(crate) fn open(cue: &Path) -> Result<Self> {
+    /// Open a CUE sheet with its tracks, or a CHD image.
+    pub(crate) fn open(path: &Path) -> Result<Self> {
+        let is_chd = path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("chd"));
+        let disc = if is_chd { Self::open_chd(path)? } else { Self::open_cue(path)? };
+        ensure!(disc.info.sectors() < 100 * 60 * crate::SECTORS_PER_SECOND, "The disc is longer than a CD can be");
+        Ok(disc)
+    }
+
+    fn open_chd(path: &Path) -> Result<Self> {
+        let (image, tracks) = chd_image::Image::open(path)?;
+        let source = Source { backing: Backing::Chd(Box::new(image)), big_endian: true, runs: Vec::new(), sectors: 0 };
+        let mut disc = Disc { info: DiscInfo::default(), sources: vec![source], audio: Vec::new(), data: Vec::new() };
+        let (mut lsn, mut stored_data, mut gap) = (0u32, 0u32, 0u32);
+        for track in tracks {
+            let is_audio = track.kind == "AUDIO";
+            let skip = match track.kind.as_str() {
+                "AUDIO" | "MODE1" => 0,
+                "MODE1_RAW" => 16,
+                other => bail!("Track {:02} uses {other}, which PC Engine discs do not", track.number),
+            };
+            let segment = |first: u32, sectors: u32, start: u32| Segment {
+                first, sectors, source: 0, offset: u64::from(start) * RAW_SECTOR as u64, stride: RAW_SECTOR as u64, skip,
+            };
+            let pregap = gap + track.pregap;
+            let stored = if track.pregap_stored { track.pregap } else { 0 };
+            let (offset, length) = (lsn + pregap, track.sectors - stored);
+            ensure!(length > 0, "Track {:02} is empty", track.number);
+            if is_audio {
+                // A stored pregap directly precedes the track itself.
+                disc.audio.push(segment(offset - stored, track.sectors, track.start));
+            } else {
+                disc.data.push(segment(stored_data, length, track.start + stored));
+                stored_data += length;
+            }
+            disc.info.tracks.push(TrackInfo { is_audio, pregap, offset, length });
+            lsn = offset + length;
+            gap = track.postgap;
+        }
+        Ok(disc)
+    }
+
+    fn open_cue(cue: &Path) -> Result<Self> {
         let sheet = CueSheet::parse_file(cue).context("Invalid CUE sheet")?;
         let directory = cue.parent().unwrap_or(Path::new(""));
         let sources = sheet
@@ -175,7 +227,6 @@ impl Disc {
             disc.info.tracks.push(TrackInfo { is_audio, pregap, offset, length: lsn - offset });
             gap = track.postgap;
         }
-        ensure!(lsn < 100 * 60 * crate::SECTORS_PER_SECOND, "The disc is longer than a CD can be");
         Ok(disc)
     }
 
@@ -193,7 +244,8 @@ impl Disc {
 
     fn push(&mut self, audio: bool, first: u32, at: Position, sectors: u32, mode: TrackMode) {
         let offset = self.sources[at.file].byte_offset(at.sector);
-        let segment = Segment { first, sectors, source: at.file, offset, mode };
+        let skip = if mode == TrackMode::Mode1Raw { 16 } else { 0 };
+        let segment = Segment { first, sectors, source: at.file, offset, stride: mode.sector_size(), skip };
         let list = if audio { &mut self.audio } else { &mut self.data };
         list.push(segment);
     }
@@ -211,13 +263,10 @@ impl Disc {
             if from >= to {
                 continue;
             }
-            let size = segment.mode.sector_size();
-            let mut raw = vec![0; (to - from) as usize * size as usize];
-            let offset = segment.offset + u64::from(from - segment.first) * size;
-            self.sources[segment.source].read(offset, &mut raw)?;
-            match segment.mode {
-                TrackMode::Mode1Cooked => out.extend_from_slice(&raw),
-                _ => raw.chunks_exact(RAW_SECTOR).for_each(|sector| out.extend_from_slice(&sector[16..16 + DATA_SECTOR])),
+            let mut raw = vec![0; (to - from) as usize * segment.stride as usize];
+            self.sources[segment.source].read(segment.offset + u64::from(from - segment.first) * segment.stride, &mut raw)?;
+            for sector in raw.chunks_exact(segment.stride as usize) {
+                out.extend_from_slice(&sector[segment.skip..segment.skip + DATA_SECTOR]);
             }
         }
         ensure!(out.len() == count as usize * DATA_SECTOR, "Data track is incomplete");

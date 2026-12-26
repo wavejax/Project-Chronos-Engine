@@ -81,6 +81,8 @@ pub struct Row {
     pub notes: String,
     /// Relative to the games folder. Identifies the game; not to be edited.
     pub file: String,
+    /// What `include` was when the program last proposed it.
+    pub suggested: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -99,9 +101,9 @@ impl Default for Settings {
     }
 }
 
-const COLUMNS: [&str; 15] = [
+const COLUMNS: [&str; 16] = [
     "Include", "Menu", "Folder", "Order", "Title", "Japanese title", "Type", "Players", "Genre", "Released", "Region",
-    "Case", "Cover", "Notes", "File",
+    "Case", "Cover", "Notes", "File", "Suggested",
 ];
 
 /// Forward slashes keep plans usable on any computer.
@@ -224,6 +226,7 @@ pub fn draft(root: &Path, found: &Found, facts: &Facts, settings: &Settings) -> 
                 cover: cover.unwrap_or_default(),
                 notes: notes.join("; "),
                 file: portable(&source.path),
+                suggested: include,
             }
         })
         .collect();
@@ -234,6 +237,47 @@ pub fn draft(root: &Path, found: &Found, facts: &Facts, settings: &Settings) -> 
     });
     ensure!(!rows.is_empty(), "No games found in {}", root.display());
     Ok(rows)
+}
+
+/// Bring an edited plan up to date with the games folder. Everything the user
+/// changed stays; `rows` is a fresh draft of the same folder.
+pub fn merge(edited: Vec<Row>, rows: Vec<Row>) -> Vec<Row> {
+    let name = |file: &str| file.rsplit('/').next().unwrap_or(file).to_owned();
+    let present: HashSet<String> = rows.iter().map(|row| row.file.clone()).collect();
+    let mut known: HashMap<String, Row> = HashMap::new();
+    let mut moved: HashMap<String, Option<Row>> = HashMap::new();
+    for row in edited {
+        if present.contains(&row.file) {
+            known.insert(row.file.clone(), row);
+        } else {
+            // A file with this name may turn up in another folder. Two of them
+            // cannot be told apart, so neither is assumed.
+            moved.entry(name(&row.file)).and_modify(|other| *other = None).or_insert(Some(row));
+        }
+    }
+    rows.into_iter()
+        .map(|new| {
+            let (old, is_moved) = match known.remove(&new.file) {
+                Some(old) => (old, false),
+                None => match moved.remove(&name(&new.file)).flatten() {
+                    Some(old) => (old, true),
+                    None => return new,
+                },
+            };
+            Row {
+                // Follow new suggestions unless the last one was overruled.
+                include: if old.include == old.suggested { new.include } else { old.include },
+                suggested: new.suggested,
+                notes: new.notes,
+                cover: if old.cover.is_empty() || is_moved { new.cover } else { old.cover },
+                // Moving a file is how folders are normally chosen.
+                lineup: if is_moved { new.lineup } else { old.lineup },
+                folders: if is_moved { new.folders } else { old.folders },
+                file: new.file,
+                ..old
+            }
+        })
+        .collect()
 }
 
 /// Folders in which every game is numbered, so the numbers mean an order.
@@ -291,6 +335,7 @@ pub fn write(path: &Path, rows: &[Row]) -> Result<()> {
             &row.cover,
             &row.notes,
             &row.file,
+            if row.suggested { "yes" } else { "no" },
         ])?;
     }
     writer.flush()?;
@@ -377,6 +422,11 @@ fn parse(text: &str) -> Result<Vec<Row>> {
             cover: cell("Cover"),
             notes: cell("Notes"),
             file: cell("File"),
+            suggested: match cell("Suggested").to_lowercase().as_str() {
+                "yes" => true,
+                "no" => false,
+                _ => include,
+            },
         });
     }
     ensure!(!rows.is_empty(), "it lists no games");
@@ -392,7 +442,7 @@ pub(crate) mod tests {
             include: true, lineup: Lineup::PcEngine, folders: folders.iter().map(|name| name.to_string()).collect(), order: None,
             title: title.into(), japanese_title: String::new(), kind: Kind::HuCard, players: 1, genre: String::new(),
             released: String::new(), region: "jp".into(), case: Case::Black, cover: String::new(), notes: String::new(),
-            file: format!("{title}.pce"),
+            file: format!("{title}.pce"), suggested: true,
         }
     }
 
@@ -412,6 +462,26 @@ pub(crate) mod tests {
         assert_eq!(parse(&decode(&wide)).unwrap()[0].title, "R-Type");
         assert_eq!(parse("Include;Folder;Title;Type;File\nno;;Caf\u{e9};HuCard;a.pce\n").unwrap()[0].title, "Café");
         assert!(text.starts_with("Include,Menu,Folder"));
+    }
+
+    #[test]
+    fn updating_a_plan_keeps_edits_and_adds_new_games() {
+        let mut old = vec![row("Edited", &["A"]), row("Swapped", &["A"]), row("Kept off", &["A"]), row("Moved", &["A"]), row("Gone", &["A"])];
+        old[0].title = "My name for it".into();
+        old[0].folders = vec!["Mine".into()];
+        old[2].include = false; // Overruled by hand.
+        old[3].file = "Old folder/Moved.pce".into();
+        old[3].players = 5;
+        let mut new = vec![row("Edited", &["A"]), row("Swapped", &["A"]), row("Kept off", &["A"]), row("Moved", &["B"]), row("Added", &["A"])];
+        new[0].cover = "Edited.png".into();
+        (new[1].include, new[1].suggested) = (false, false); // A better version turned up.
+        new[3].file = "New folder/Moved.pce".into();
+        let merged = merge(old, new);
+        assert_eq!(merged.len(), 5);
+        assert_eq!((merged[0].title.as_str(), merged[0].cover.as_str(), &merged[0].folders[..]), ("My name for it", "Edited.png", &["Mine".to_owned()][..]));
+        assert!(!merged[1].include && !merged[2].include);
+        assert_eq!((merged[3].players, merged[3].file.as_str(), &merged[3].folders[..]), (5, "New folder/Moved.pce", &["B".to_owned()][..]));
+        assert_eq!(merged[4].title, "Added");
     }
 
     #[test]

@@ -1,5 +1,5 @@
 //! Reading archives, whether written by this crate or found on a console.
-use crate::{cipher, BIOS_SIZE, DATA_SECTOR, MAGIC, PACKETS_PER_CHUNK, SILENT_PACKET};
+use crate::{cipher, BIOS_SIZE, DATA_SECTOR, END_OF_SECTIONS, MAGIC, PACKETS_PER_CHUNK, SILENT_PACKET};
 use anyhow::{bail, ensure, Context, Result};
 use std::{
     fs::File,
@@ -135,20 +135,21 @@ fn read_header(mut reader: impl Read) -> Result<Header> {
         data_chunks: 0, audio_samples: 0, encoder_delay: 0, bios: None, bios2: None,
     };
     let mut position = 8u64;
-    // `offs` says where the chunks begin, which is where the sections end.
-    while header.offsets.first().map_or(true, |&first| position + 8 <= u64::from(first)) {
-        let mut prefix = [0; 8];
-        reader.read_exact(&mut prefix).context("Truncated archive header")?;
-        let tag: [u8; 4] = prefix[..4].try_into().unwrap();
-        if !header.offsets.is_empty() && !tag.iter().all(u8::is_ascii_alphanumeric) {
-            break; // Alignment padding before the first chunk.
+    loop {
+        let (mut tag, mut length) = ([0; 4], [0; 4]);
+        reader.read_exact(&mut tag).context("Truncated archive header")?;
+        position += 4;
+        if tag == END_OF_SECTIONS {
+            break;
         }
-        let length = u32::from_le_bytes(prefix[4..].try_into().unwrap());
+        ensure!(tag.iter().all(u8::is_ascii_alphanumeric), "The archive's section list is not closed");
+        reader.read_exact(&mut length).context("Truncated archive header")?;
+        let length = u32::from_le_bytes(length);
         ensure!(length <= 16 * 1024 * 1024, "Invalid archive section");
         let mut bytes = Vec::new();
         reader.by_ref().take(u64::from(length)).read_to_end(&mut bytes)?;
         ensure!(bytes.len() == length as usize, "Truncated archive header");
-        position += 8 + u64::from(length);
+        position += 4 + u64::from(length);
                 if &tag == b"info" {
             let (info, key) = read_info(&bytes)?;
             header.info.push(info);
@@ -185,6 +186,8 @@ fn read_header(mut reader: impl Read) -> Result<Header> {
         }
     }
     ensure!(!header.info.is_empty(), "The archive has no track table");
+    let first = *header.offsets.first().context("The archive has no chunk table")?;
+    ensure!(u64::from(first) >= position, "The archive's chunks overlap its header");
     Ok(header)
 }
 
