@@ -178,6 +178,35 @@ fn commands_work_without_questions_and_report_mistakes() {
 }
 
 #[test]
+fn the_editor_can_open_the_result_and_leaves_it_as_it_is() {
+    let bench = collection();
+    let backup = bench.console_backup("40");
+    let cache = tempfile::tempdir().unwrap();
+    let bios = setup::create(&bench.usb(), &backup, true, cache.path(), &|_| {}).unwrap();
+    let rows = bench.draft(&Settings { best_version_only: true, ..Settings::default() });
+    let options = Options { bios, ..bench.options() };
+    bench.apply_with(&rows, &options);
+    let before = bench.snapshot();
+
+    // The same steps as `load_library` in the editor.
+    let library = bench.library();
+    assert_eq!(m2_publish::identity::migrate_library(&library).unwrap(), 0);
+    assert_eq!(m2_publish::rom_store::migrate_with_progress(&library, &|_, _, _| {}).unwrap(), 0);
+    assert!(m2_publish::source_library::can_prepare(&library));
+    m2_publish::source_library::prepare(&library, &library.join("templates")).unwrap();
+    // It may add what it needs for saves, but changes nothing that is there.
+    let after: std::collections::HashMap<_, _> = bench.snapshot().into_iter().collect();
+    for (path, bytes) in &before {
+        assert_eq!(after.get(path), Some(bytes), "{}", path.display());
+    }
+    assert_complete(&bench);
+
+    let report = bench.apply_with(&rows, &options);
+    assert_eq!((report.unchanged, report.added, report.updated, report.moved), (3, 0, 0, 0));
+    assert_complete(&bench);
+}
+
+#[test]
 fn unreadable_system_cards_are_explained_and_cards_still_added() {
     let bench = collection();
     let backup = bench.console_backup("40");
