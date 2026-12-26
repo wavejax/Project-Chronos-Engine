@@ -164,6 +164,34 @@ ALIASES = {
     **{f"ROM^2 Karaoke Volume {n}": f"ROM² Karaoke Vol. {n}" for n in range(1, 6)},
     **{f"Ultra Box {n}-gou": f"Ultra Box No. {n}" for n in range(2, 7)},
 }
+# Names that English versions go by, official elsewhere or fan-made: listed title -> names.
+ENGLISH = {
+    "Akumajō Dracula X: Chi no Rondo": ["Castlevania: Rondo of Blood", "Dracula X: Rondo of Blood", "Rondo of Blood"],
+    "Bishōjo Senshi Sailor Moon Collection": ["Sailor Moon Collection"],
+    "Bishōjo Senshi Sailor Moon": ["Sailor Moon"],
+    "Chō Jikū Yōsai Macross 2036": ["Macross 2036"],
+    "Chō Jikū Yōsai Macross: Eien no Love Song": ["Macross: Eternal Love Song"],
+    "Cosmic Fantasy: Bōken Shōnen Yū": ["Cosmic Fantasy", "Cosmic Fantasy 1"],
+    "Fushigi no Umi no Nadia": ["Nadia: The Secret of Blue Water"],
+    "Garō Densetsu 2": ["Fatal Fury 2"],
+    "Garō Densetsu Special": ["Fatal Fury Special"],
+    "Ginga Fukei Densetsu Sapphire": ["Sapphire"],
+    "Jaseiken Necromancer": ["Necromancer"],
+    "Legend of Xanadu II, The": ["Kaze no Densetsu Xanadu II"],
+    "Legend of Xanadu, The": ["Kaze no Densetsu Xanadu"],
+    "Linda³": ["Linda Cube"],
+    "Mirai Shōnen Conan": ["Future Boy Conan"],
+    "Ninja Ryūkenden": ["Ninja Gaiden"],
+    "Ryūkō no Ken": ["Art of Fighting"],
+    "Seirei Senshi Spriggan": ["Spriggan"],
+    "Shiryō Sensen": ["War of the Dead"],
+    "Snatcher CD-ROMantic": ["Snatcher"],
+    "Sotsugyō: Graduation": ["Graduation"],
+    "Strider Hiryū": ["Strider"],
+    "Tengai Makyō II: Manji Maru": ["Far East of Eden II: Manji Maru"],
+    "Tengai Makyō: Fūun Kabukiden": ["Far East of Eden: Kabukiden"],
+    "Tengai Makyō: Ziria": ["Far East of Eden: Ziria"],
+}
 # Similar names that are separate releases.
 SEPARATE = ("PC Engine Hyper Catalog", "TV Sports Baseball")
 # Released games that the Wikipedia list leaves out: kind, title, Japanese date.
@@ -340,6 +368,9 @@ def main():
             unmatched.append((group, f"PROBLEM {title}"))
         else:
             game["status"], game["note"] = status, note
+    listed = {game["names"][0]: game for game in games}
+    for title, names in ENGLISH.items():
+        listed[title]["names"] += names
 
     args.output.mkdir(parents=True, exist_ok=True)
     with open(args.output / "games.csv", "w", encoding="utf-8", newline="") as file:

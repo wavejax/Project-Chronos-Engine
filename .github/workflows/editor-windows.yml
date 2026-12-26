@@ -6,6 +6,9 @@ on:
     paths:
       - 'editor/src/**'
       - 'editor/src-tauri/**'
+      - 'editor/crates/**'
+      - '!editor/crates/m2-bulk/**'
+      - 'editor/Cargo.*'
       - 'editor/package*.json'
       - '.github/workflows/editor-windows.yml'
   workflow_dispatch:

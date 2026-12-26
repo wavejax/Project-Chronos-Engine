@@ -142,7 +142,8 @@ fn read_header(mut reader: impl Read) -> Result<Header> {
         if tag == END_OF_SECTIONS {
             break;
         }
-        ensure!(tag.iter().all(u8::is_ascii_alphanumeric), "The archive's section list is not closed");
+        // Tags are text, padded with spaces if short; chunk data practically never is.
+        ensure!(tag.iter().all(|byte| matches!(byte, b' '..=b'~')), "The archive's section list is not closed");
         reader.read_exact(&mut length).context("Truncated archive header")?;
         let length = u32::from_le_bytes(length);
         ensure!(length <= 16 * 1024 * 1024, "Invalid archive section");
@@ -150,7 +151,7 @@ fn read_header(mut reader: impl Read) -> Result<Header> {
         reader.by_ref().take(u64::from(length)).read_to_end(&mut bytes)?;
         ensure!(bytes.len() == length as usize, "Truncated archive header");
         position += 4 + u64::from(length);
-                if &tag == b"info" {
+        if &tag == b"info" {
             let (info, key) = read_info(&bytes)?;
             header.info.push(info);
             header.key = key;
@@ -309,5 +310,31 @@ mod tests {
         stored.extend_from_slice(&0x4348_524fu32.to_le_bytes());
         assert_eq!(read_info(&stored).unwrap(), (info, 0x4348_524f));
         assert!(read_info(&stored[..20]).is_err());
+    }
+
+    #[test]
+    fn unfamiliar_sections_are_skipped_but_the_list_must_be_closed() {
+        let key = 0x4348_524fu32;
+        let section = |tag: &[u8], mut payload: Vec<u8>, clear: &[u8]| {
+            let length = (payload.len() + clear.len()) as u32;
+            cipher::apply(&mut payload, key, length);
+            [tag, &length.to_le_bytes(), &payload, clear].concat()
+        };
+        let tracks = DiscInfo { tracks: vec![TrackInfo { is_audio: false, pregap: 0, offset: 0, length: 9 }] };
+        let start = [MAGIC.to_vec(), section(b"info", tracks.to_bytes(), &key.to_le_bytes()), section(b"x_1 ", vec![1, 2, 3], &[])].concat();
+        // One data chunk and no sound.
+        let chunks = |first: u32| {
+            let table = [9, 128, 1, 0, first, first + 40];
+            section(b"offs", table.iter().flat_map(|word: &u32| word.to_le_bytes()).collect(), &[])
+        };
+        let first = (start.len() + chunks(0).len() + END_OF_SECTIONS.len()) as u32;
+        let closed = [start, chunks(first), END_OF_SECTIONS.to_vec()].concat();
+        let header = read_header(&closed[..]).unwrap();
+        assert_eq!((header.key, header.data_sectors, header.offsets), (key, 9, vec![first, first + 40]));
+        assert_eq!(header.info, [tracks]);
+
+        let chunk_data = [0xf0u8, 0x11, 0x82, 0x93, 4, 0, 0, 0, 1, 2, 3, 4];
+        let open = [&closed[..closed.len() - END_OF_SECTIONS.len()], &chunk_data].concat();
+        assert!(read_header(&open[..]).is_err());
     }
 }

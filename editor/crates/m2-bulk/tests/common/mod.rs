@@ -1,5 +1,7 @@
 //! A prepared library and a games folder made only of synthetic data.
 #![allow(dead_code)]
+pub mod console;
+
 use indexmap::IndexMap;
 use m2_bulk::{apply, facts::Facts, plan, scan, Event};
 use m2_psb::{Stream, Value};
@@ -41,10 +43,17 @@ pub struct Bench {
 }
 
 impl Bench {
+    /// `usb` and `games` are empty.
+    pub fn blank() -> Self {
+        let bench = Self { dir: tempfile::Builder::new().prefix("chronos é ").tempdir().unwrap() };
+        fs::create_dir(bench.usb()).unwrap();
+        fs::create_dir(bench.games()).unwrap();
+        bench
+    }
     /// `usb` holds a library as the editor leaves it after creation, without
     /// any of the console's own files; `games` is empty.
     pub fn new() -> Self {
-        let bench = Self { dir: tempfile::Builder::new().prefix("chronos é ").tempdir().unwrap() };
+        let bench = Self::blank();
         for folder in ["library/published/roms", "library/published/save", "library/templates/system/font", "library/runtime/back", "game/system/font"] {
             fs::create_dir_all(bench.usb().join(folder)).unwrap();
         }
@@ -57,7 +66,6 @@ impl Bench {
         }
         m2_publish::runtime_assets::prepare_entry_assets(&bench.library().join("runtime/back")).unwrap();
         fs::write(bench.library().join(".chronos-library-v2"), "2\n").unwrap();
-        fs::create_dir(bench.games()).unwrap();
         bench
     }
     pub fn usb(&self) -> PathBuf {
@@ -102,6 +110,9 @@ impl Bench {
     }
     /// An archive in the store, as the console's own CD games would leave.
     pub fn console_disc(&self) {
+        self.archive_with_system_cards(&self.library().join("published/roms/CONSOLE.pcd"));
+    }
+    fn archive_with_system_cards(&self, archive: &Path) {
         let work = self.dir.path().join("console");
         fs::create_dir_all(&work).unwrap();
         fs::write(work.join("super"), vec![0x12; 262_144]).unwrap();
@@ -109,7 +120,7 @@ impl Bench {
         fs::write(work.join("a.iso"), vec![7; 2048 * 4]).unwrap();
         fs::write(work.join("a.cue"), "FILE \"a.iso\" BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n").unwrap();
         pcd_core::create_pecd(pcd_core::CreateOptions {
-            cue_paths: &[work.join("a.cue")], out_path: &self.library().join("published/roms/CONSOLE.pcd"),
+            cue_paths: &[work.join("a.cue")], out_path: archive,
             super_bios: &work.join("super"), syscard: &work.join("system"), arch_key: 1, lz_level: Default::default(), progress: None,
         })
         .unwrap();

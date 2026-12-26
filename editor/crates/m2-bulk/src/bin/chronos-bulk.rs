@@ -157,10 +157,10 @@ fn describe_plan(rows: &[Row], skipped: &[(PathBuf, String)]) -> Result<()> {
     match menu::arrange(rows, menu::FOLDER_LIMIT) {
         Ok(menus) => {
             for menu in menus.iter().filter(|menu| !menu.folders.is_empty() || !menu.loose.is_empty()) {
-                println!("\n{} menu:", menu.lineup.label());
-                menu.folders.iter().for_each(|folder| println!("  {:<44} {:>3} games", folder.name, folder.games.len()));
+                println!("\nGames in the {} menu:", menu.lineup.label());
+                menu.folders.iter().for_each(|folder| println!("  {:<44} {:>3}", folder.name, folder.games.len()));
                 if !menu.loose.is_empty() {
-                    println!("  {:<44} {:>3} games", "(directly on the main menu)", menu.loose.len());
+                    println!("  {:<44} {:>3}", "(directly on the main menu)", menu.loose.len());
                 }
             }
         }
@@ -243,6 +243,9 @@ fn describe_result(report: &Report, usb: &Path) {
     list("Without cover art (a title card is shown):", &report.without_art, 20);
     list("In the library but no longer in your plan (kept; use --remove-missing to take them out):", &report.leftover, 20);
     println!("\nThe library is in {}. The `game` and `library` folders must be at the top of the USB drive.", usb.display());
+    if let Some(note) = drive::note(usb) {
+        println!("{note}");
+    }
 }
 
 fn ask(question: &str) -> Result<String> {
@@ -299,9 +302,13 @@ fn guided(games: Option<PathBuf>) -> Result<()> {
     ask("Press Enter when the plan is ready.")?;
     let usb = loop {
         let usb = ask_folder("Which USB drive should it go on? For example F:")?;
-        match drive::problem(&usb) {
-            Some(problem) => println!("{problem}"),
-            None => break usb,
+        if let Some(problem) = drive::problem(&usb) {
+            println!("{problem}");
+            continue;
+        }
+        match drive::note(&usb) {
+            Some(note) if !yes(&format!("{note}\nMake it there?"), true)? => {}
+            _ => break usb,
         }
     };
     let (mut backup, mut built_in_games, mut remove_missing) = (None, false, false);

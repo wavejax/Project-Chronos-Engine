@@ -17,9 +17,13 @@ You supply the games and a backup of your own console. Neither is included.
 2. **Console backup.** The `BACKUP` folder made by `setup.bat`, or another
    source the editor accepts for a new library. The menu, the original fonts and
    the System Card files for CD games come from it.
-3. **USB drive.** It must be formatted as FAT32. Windows 10 does not offer FAT32
-   for drives over 32 GB, so larger ones need a separate formatting tool.
-   Formatting erases the drive. The program warns about unsuitable USB drives.
+3. **USB drive.** It must be formatted as FAT32, with an MBR partition table. The
+   console uses the first partition it finds, so one is best. Windows 10 does not
+   offer FAT32 for drives over 32 GB, so larger ones need a separate formatting
+   tool. Formatting erases the drive. The program warns about unsuitable drives.
+
+Cards take very little room. For CDs, count on the size of the data tracks,
+slightly compressed, plus 86 MB per hour of music.
 
 ## Arrange your games
 
@@ -81,6 +85,9 @@ switched off, so you can choose differently for any game.
 
 A translation is recognised from `[T-En ...]`, `[T+Eng ...]`, `[tr en]`,
 "English" or "Translated" in the file name, or a folder named "Translations".
+Well-known English titles count as the same game as the original: *Rondo of Blood*
+and *Akumajou Dracula X*, for example. For titles it does not know, the program
+keeps both and you can switch one off in the plan.
 
 ## Guided import
 

@@ -36,10 +36,20 @@ fn describe(_: &Path) -> Option<(String, bool)> {
     None
 }
 
-/// A warning if this is a USB drive the console cannot read.
-pub fn problem(path: &Path) -> Option<String> {
+fn drive_of(path: &Path) -> Option<(String, bool)> {
     let existing = path.ancestors().find(|ancestor| ancestor.exists())?;
-    unreadable(&describe(&existing.canonicalize().ok()?)?)
+    describe(&existing.canonicalize().ok()?)
+}
+
+/// Why the library must not go here: a USB drive the console cannot read.
+pub fn problem(path: &Path) -> Option<String> {
+    unreadable(&drive_of(path)?)
+}
+
+/// A reminder if the library is made somewhere the console cannot read, such as
+/// a folder on this computer. Large USB disks often count as built-in as well.
+pub fn note(path: &Path) -> Option<String> {
+    needs_copying(&drive_of(path)?)
 }
 
 fn unreadable((system, removable): &(String, bool)) -> Option<String> {
@@ -47,6 +57,15 @@ fn unreadable((system, removable): &(String, bool)) -> Option<String> {
         format!(
             "This USB drive is formatted as {system}, but the console can only read FAT32. \
              Formatting erases a drive, so copy anything you need off it first."
+        )
+    })
+}
+
+fn needs_copying((system, removable): &(String, bool)) -> Option<String> {
+    (!*removable && system != "FAT32").then(|| {
+        format!(
+            "This place is formatted as {system}, but the console can only read FAT32. When the library \
+             is finished, copy its `game` and `library` folders to the top of a FAT32 USB drive."
         )
     })
 }
@@ -61,7 +80,11 @@ mod tests {
         assert!(unreadable(&("NTFS".into(), true)).is_some());
         assert_eq!(unreadable(&("FAT32".into(), true)), None);
         assert_eq!(unreadable(&("NTFS".into(), false)), None);
+        assert!(needs_copying(&("NTFS".into(), false)).unwrap().contains("NTFS"));
+        assert_eq!(needs_copying(&("FAT32".into(), false)), None);
+        assert_eq!(needs_copying(&("exFAT".into(), true)), None);
         // Must not fail on real paths, whatever drive the tests run from.
         let _ = problem(&std::env::temp_dir().join("not-there-yet"));
+        let _ = note(&std::env::temp_dir());
     }
 }

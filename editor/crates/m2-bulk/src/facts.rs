@@ -74,6 +74,8 @@ pub struct Fact {
 pub struct Facts {
     pub games: Vec<Fact>,
     index: HashMap<(bool, String), usize>,
+    /// Titles without their subtitle; none if several games share one.
+    short: HashMap<(bool, String), Option<usize>>,
     hucards: HashMap<u32, String>,
 }
 
@@ -84,7 +86,7 @@ impl Facts {
     }
 
     fn read(games: &str, hucards: &str) -> Self {
-        let mut facts = Facts { games: Vec::new(), index: HashMap::new(), hucards: HashMap::new() };
+        let mut facts = Facts { games: Vec::new(), index: HashMap::new(), short: HashMap::new(), hucards: HashMap::new() };
         for record in csv::Reader::from_reader(games.as_bytes()).records() {
             let record = record.expect("bundled game table");
             let text = |column: usize| record.get(column).unwrap_or("").to_owned();
@@ -114,6 +116,13 @@ impl Facts {
             };
             for name in std::iter::once(&fact.title).chain(&fact.aliases) {
                 facts.index.entry((kind.is_cd(), key(name))).or_insert(facts.games.len());
+                if let Some((main, _)) = name.replace(": ", " - ").split_once(" - ") {
+                    let game = facts.games.len();
+                    let entry = facts.short.entry((kind.is_cd(), key(main))).or_insert(Some(game));
+                    if *entry != Some(game) {
+                        *entry = None;
+                    }
+                }
             }
             facts.games.push(fact);
         }
@@ -125,12 +134,15 @@ impl Facts {
         facts
     }
 
-    /// Position of a title in `games`. Falls back to the title without its
-    /// subtitle; whole segments only, so "II" never matches the first game.
+    /// Position of a title in `games`. Subtitles may be missing on either side or
+    /// differ, as translations often have their own. Only whole segments are
+    /// dropped, so "II" never matches the first game.
     pub fn find(&self, is_cd: bool, title: &str) -> Option<usize> {
         let title = title.replace(": ", " - ");
         let segments: Vec<&str> = title.split(" - ").collect();
-        (1..=segments.len()).rev().find_map(|count| self.index.get(&(is_cd, key(&segments[..count].join(" - ")))).copied())
+        let keys: Vec<(bool, String)> = (1..=segments.len()).rev().map(|count| (is_cd, key(&segments[..count].join(" - ")))).collect();
+        let listed = keys.iter().find_map(|key| self.index.get(key).copied());
+        listed.or_else(|| keys.iter().find_map(|key| self.short.get(key).copied().flatten()))
     }
 
     /// Collection name of a known HuCard dump.
@@ -153,6 +165,13 @@ mod tests {
             (false, "The Legendary Axe", "Makyou Densetsu"),
             (true, "Lords of Thunder", "Winds of Thunder"),
             (true, "Ys Book I & II", "Ys I & II"),
+            (true, "Akumajou Dracula X", "Akumajou Dracula X - Chi no Rondo"),
+            (true, "Castlevania - Rondo of Blood", "Akumajou Dracula X - Chi no Rondo"),
+            (true, "Akumajou Dracula X - Rondo of Blood", "Akumajou Dracula X - Chi no Rondo"),
+            (true, "Snatcher", "Snatcher CD-ROMantic"),
+            (true, "Art of Fighting", "Ryuuko no Ken"),
+            (true, "Far East of Eden II - Manji Maru", "Tengai Makyou II - Manjimaru"),
+            (false, "Ninja Gaiden", "Ninja Ryuukenden"),
         ] {
             assert!(facts.find(is_cd, a).is_some(), "{a}");
             assert_eq!(facts.find(is_cd, a), facts.find(is_cd, b), "{a} / {b}");
@@ -173,6 +192,15 @@ mod tests {
             let (a, b) = (facts.find(a.0, a.1).unwrap(), facts.find(b.0, b.1).unwrap());
             assert_ne!(a, b, "{} / {}", facts.games[a].title, facts.games[b].title);
         }
+    }
+
+    #[test]
+    fn a_shared_main_title_is_not_guessed() {
+        let facts = Facts::bundled();
+        assert_eq!(facts.find(true, "Cosmic Fantasy 4"), None); // Two discs sold separately.
+        assert_eq!(facts.find(true, "Cosmic Fantasy 4 - Part 1"), None);
+        assert_ne!(facts.find(true, "Snatcher CD-ROMantic - Pilot Disk"), facts.find(true, "Snatcher"));
+        assert!(facts.find(true, "Cosmic Fantasy 4 - Ginga Shounen Densetsu - Totsunyuu-hen").is_some());
     }
 
     #[test]
