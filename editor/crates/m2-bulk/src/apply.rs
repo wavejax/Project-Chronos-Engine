@@ -728,7 +728,9 @@ fn write_folder(folder: &TargetFolder<'_>, options: &Options, finished: &HashMap
 }
 
 fn write_menu(menu: &TargetMenu<'_>, finished: &HashMap<PathBuf, Value>) -> Result<()> {
-    let mut cards: Vec<Card<'_>> = Vec::new();
+    // The plan decides what comes first; anything else follows it.
+    let mut cards: Vec<Card<'_>> = menu.folders.iter().map(|folder| Card { item: folder.item.clone(), game: None, chosen: None }).collect();
+    cards.extend(menu.loose.iter().map(|game| Card::of_target(game, finished)));
     for item in &menu.others {
         match item {
             Item::Game(entry) => cards.push(Card::of_entry(entry)),
@@ -740,8 +742,6 @@ fn write_menu(menu: &TargetMenu<'_>, finished: &HashMap<PathBuf, Value>) -> Resu
             }
         }
     }
-    cards.extend(menu.folders.iter().map(|folder| Card { item: folder.item.clone(), game: None, chosen: None }));
-    cards.extend(menu.loose.iter().map(|game| Card::of_target(game, finished)));
     write_list(&menu.path, cards)
 }
 

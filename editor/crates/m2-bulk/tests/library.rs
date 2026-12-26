@@ -275,3 +275,22 @@ fn an_interrupted_run_can_be_repeated() {
     assert!(!bench.library().join("published/roms/.chronos-unfinished-abc").exists() && !new.exists());
     assert!(check::library(&bench.library()).unwrap().is_empty());
 }
+
+#[test]
+fn folders_made_elsewhere_are_kept_after_the_planned_ones() {
+    let bench = collection();
+    // As left by including the console's own games, or by the editor.
+    let folder = bench.library().join("jp/FOLDER00");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("folder.json"), r#"{"name": "Built-in games"}"#).unwrap();
+    fs::write(folder.join("gamelist.json"), "[]").unwrap();
+    m2_publish::runtime_assets::prepare_entry_assets(&folder).unwrap();
+    fs::write(bench.library().join("jp/gamelist.json"), r#"[{"folder": "FOLDER00", "sor_name": 0}]"#).unwrap();
+    let rows = bench.draft(&best());
+    for _ in 0..2 {
+        bench.apply(&rows);
+        let menu = bench.menu("jp");
+        assert_eq!(names(&menu).iter().map(|(name, _)| *name).collect::<Vec<_>>(), ["Shooters", "RPGs", "Built-in games", ""]);
+        assert!(check::library(&bench.library()).unwrap().is_empty());
+    }
+}
