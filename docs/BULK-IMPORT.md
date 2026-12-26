@@ -105,10 +105,11 @@ are different games. The usual order is:
 2. English fan translations;
 3. Japanese releases.
 
-`--prefer translated,english,japanese` puts fan translations first. Within a
-version, final releases beat prototypes, newer revisions beat older ones and
-verified dumps beat bad ones. Versions that are not used stay in the plan,
-switched off, so you can choose differently for any game.
+`--prefer translated,english,japanese` puts fan translations first. A release that
+is known not to work gives way to one that does. Otherwise final releases beat
+prototypes, newer revisions beat older ones and verified dumps beat bad ones.
+Versions that are not used stay in the plan, switched off, so you can choose
+differently for any game.
 
 A translation is recognised from `[T-En ...]`, `[T+Eng ...]`, `[tr en]`,
 "English" or "Translated" in the file name, or a folder named "Translations".
@@ -142,10 +143,11 @@ questions. It pauses after writing the plan so you can edit it.
 | File | Which file the row is about. Leave it as it is |
 
 Save it as CSV, in place, and close the spreadsheet before building. It may show
-dates in its own way, such as "Apr-90"; the program understands those too. After adding
-games, make the plan again: new games get rows and your changes are kept.
-`--fresh` starts over instead. The last column, Suggested, records what the program
-proposed so that it can tell your choices from its own.
+dates in its own way, such as "Apr-90"; the program understands those too.
+
+After adding games, make the plan again: new games get rows and your changes are
+kept. `--fresh` starts over instead. The last column, Suggested, records what the
+program proposed so that it can tell your choices from its own.
 
 ### Games known not to work
 
