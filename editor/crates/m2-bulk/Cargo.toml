@@ -1,0 +1,33 @@
+[package]
+name = "m2-bulk"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Turn a folder of games into a complete PC Engine Mini USB library"
+
+[lib]
+name = "m2_bulk"
+
+[[bin]]
+name = "chronos-bulk"
+path = "src/bin/chronos-bulk.rs"
+
+[dependencies]
+anyhow = "1"
+crc32fast = "1"
+csv = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif"] }
+m2-import = { path = "../m2-import" }
+m2-mzs = { path = "../m2-mzs" }
+m2-publish = { path = "../m2-publish" }
+pcd-core = { path = "../pcd-core" }
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+tempfile = "3"
+zip = { version = "8", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+indexmap = "2"
+m2-psb = { path = "../m2-psb" }

@@ -8,7 +8,7 @@ mod stock;
 pub use cd::{bios_status, configure_bios, import_rom, BiosConfig, BiosStatus, ImportResult};
 pub use replacement::remove_replaced_rom;
 use serde::Serialize;
-pub use stock::{create_library, prepare_existing_library_runtime, NewLibraryResult};
+pub use stock::{bios_from_dump, create_library, prepare_existing_library_runtime, NewLibraryResult};
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Progress {

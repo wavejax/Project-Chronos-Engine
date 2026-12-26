@@ -176,6 +176,46 @@ pub(crate) fn title_glyph(
     raster(face, c, 32)
 }
 
+/// Characters a menu title cannot use, because the bundled font lacks them or
+/// the original engine drops them.
+pub fn unsupported_characters(text: &str) -> Result<Vec<char>, Error> {
+    let face = face()?;
+    let mut missing: Vec<char> = text
+        .chars()
+        .filter(|&c| c.is_control() || (!ICONS.contains(c) && raster(&face, c, 32).is_err()))
+        .collect();
+    missing.dedup();
+    Ok(missing)
+}
+
+/// One line of text as an 8-bit coverage mask, for artwork made on the computer.
+pub struct TextMask {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+pub fn text_mask(text: &str, size: u32) -> Result<TextMask, Error> {
+    let face = face()?;
+    let glyphs = text.chars().map(|c| raster(&face, c, size)).collect::<Result<Vec<_>, _>>()?;
+    let (width, height) = (glyphs.iter().map(|glyph| glyph.width).sum::<u32>().max(1), size + size / 3);
+    let mut pixels = vec![0; (width * height) as usize];
+    let mut left = 0;
+    for glyph in &glyphs {
+        for y in 0..glyph.height {
+            let row = y as i32 - glyph.a;
+            if !(0..height as i32).contains(&row) {
+                continue;
+            }
+            let from = (y * glyph.width) as usize;
+            let to = (row as u32 * width + left) as usize;
+            pixels[to..to + glyph.width as usize].copy_from_slice(&glyph.pixels[from..from + glyph.width as usize]);
+        }
+        left += glyph.width;
+    }
+    Ok(TextMask { width, height, pixels })
+}
+
 fn collect_text(library: &Library) -> BTreeSet<char> {
     let mut chars = BTreeSet::new();
     for lineup in [&library.jp, &library.us] {

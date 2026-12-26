@@ -7,4 +7,5 @@ members = [
     "crates/m2-publish",
     "crates/m2-import",
     "crates/pcd-core",
+    "crates/m2-bulk",
 ]

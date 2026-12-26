@@ -47,9 +47,50 @@ jobs:
         with:
           workspaces: editor
       - name: Test the library crates
-        run: cargo test --no-fail-fast -p pcd-core -p m2-mzs -p m2-psb -p m2-publish -p m2-import
+        run: cargo test --no-fail-fast -p pcd-core -p m2-mzs -p m2-psb -p m2-publish -p m2-import -p m2-bulk
       - uses: actions/upload-artifact@v4
         if: matrix.os == 'ubuntu-latest' && always()
         with:
           name: lockfile
           path: editor/Cargo.lock
+
+  full-size:
+    name: Whole catalogue, read by the console's code
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: editor
+      - name: Build a library of every listed game
+        working-directory: editor
+        env:
+          CHRONOS_KEEP: ${{ github.workspace }}/usb
+        run: cargo test --release -p m2-bulk --test full_size -- --ignored --nocapture
+      - name: Open it with the console's reader
+        run: |
+          cc -O2 -Wall -Iconsole-mod/hook-src console-mod/hook-src/tests/read_library.c -o read_library
+          ./read_library usb/library
+          du -sh usb/library
+
+  windows-program:
+    name: Windows program
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: editor
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: editor
+      - run: cargo build --release -p m2-bulk
+      - name: Check that it starts
+        run: ./target/release/chronos-bulk.exe --version && ./target/release/chronos-bulk.exe --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chronos-bulk-windows
+          path: editor/target/release/chronos-bulk.exe

@@ -431,23 +431,8 @@ pub fn create_library(
     let mut warnings = Vec::new();
     let mut bios = None;
     report(progress, "Extracting BIOS from an original CD game…", None);
-    for name in source
-        .names()
-        .filter(|n| n.starts_with("system/roms/") && n.to_ascii_lowercase().ends_with(".pcd"))
-    {
-        match extract_bios(
-            source.reader(name)?,
-            &format!("{}: {name}", input.display()),
-            bios_cache,
-        ) {
-            Ok(found) => {
-                bios = Some(found);
-                break;
-            }
-            Err(e) => {
-                warnings.push(format!("{name}: {e:#}"));
-            }
-        }
+    if let Some(found) = find_bios(&source, input, bios_cache, &mut warnings) {
+        bios = Some(found);
     }
     if bios.is_none() {
         warnings.push(
@@ -487,6 +472,35 @@ pub fn create_library(
         bios,
         warnings,
         source_schema: 2,
+    })
+}
+
+/// Any original CD game carries both System Card images.
+fn find_bios(
+    source: &Source,
+    input: &Path,
+    cache: &Path,
+    warnings: &mut Vec<String>,
+) -> Option<BiosConfig> {
+    source
+        .names()
+        .filter(|n| n.starts_with("system/roms/") && n.to_ascii_lowercase().ends_with(".pcd"))
+        .find_map(|name| {
+            let label = format!("{}: {name}", input.display());
+            let found = source
+                .reader(name)
+                .and_then(|reader| extract_bios(reader, &label, cache));
+            found
+                .map_err(|error| warnings.push(format!("{name}: {error:#}")))
+                .ok()
+        })
+}
+
+/// Recover the System Card images from a console dump without creating a library.
+pub fn bios_from_dump(input: &Path, cache: &Path) -> Result<BiosConfig> {
+    let mut warnings = Vec::new();
+    find_bios(&Source::open(input)?, input, cache, &mut warnings).with_context(|| {
+        format!("No System Card images were found in this console dump. {}", warnings.join("; "))
     })
 }
 
